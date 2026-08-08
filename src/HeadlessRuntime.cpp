@@ -448,17 +448,22 @@ bool HeadlessRuntime::EnterForkserverChild()
             std::_Exit(0);
         }
         const bool checkpointCommand = std::strcmp(command, "CHECKPOINT") == 0;
+        const bool stepCommand = std::strcmp(command, "STEP") == 0;
         const bool runCommand = std::strcmp(command, "RUN") == 0;
         const bool finalOnlyCommand = std::strcmp(command, "RUN_FINAL") == 0;
-        const int parsed = checkpointCommand
+        const int parsed = stepCommand
+                               ? std::sscanf(line, "%15s %llu %c", command, &terminalTick, &extra)
+                           : checkpointCommand
                                ? std::sscanf(line, "%15s %llu %1535s %c", command, &terminalTick, actions, &extra)
                                : std::sscanf(line, "%15s %llu %1535s %1535s %c", command, &terminalTick, actions,
                                              trace, &extra);
-        if ((!checkpointCommand && !runCommand && !finalOnlyCommand) ||
-            parsed != (checkpointCommand ? 3 : 4) || terminalTick <= this->ticks)
+        const int expectedFields = stepCommand ? 2 : (checkpointCommand ? 3 : 4);
+        if ((!checkpointCommand && !stepCommand && !runCommand && !finalOnlyCommand) ||
+            parsed != expectedFields || terminalTick <= this->ticks)
         {
             std::fprintf(stdout,
-                         "ERROR expected-RUN-or-RUN_FINAL-tick-actions-trace-or-CHECKPOINT-tick-actions\n");
+                         "ERROR expected-RUN-or-RUN_FINAL-tick-actions-trace-or-"
+                         "CHECKPOINT-tick-actions-or-STEP-tick\n");
             std::fflush(stdout);
             continue;
         }
@@ -493,6 +498,24 @@ bool HeadlessRuntime::EnterForkserverChild()
                 // Continue the already-entered input callback. At the target
                 // tick, NextInput enters this same server loop on the exact
                 // replayed physical state.
+                return true;
+            }
+
+            if (stepCommand)
+            {
+                // The child temporarily owns the same ordinary pipes while
+                // the immutable parent is blocked in waitpid().  This gives
+                // an external policy an exact COW-restored lockstep episode
+                // without serializing game state or involving a PTY.
+                this->forkserverChild = true;
+                this->stepMode = true;
+                this->maxTicks = terminalTick;
+                this->traceFinalOnly = false;
+                this->actionsFile = stdin;
+                this->traceFile = stdout;
+                this->ownsActionsFile = false;
+                this->ownsTraceFile = false;
+                this->WriteState(NULL);
                 return true;
             }
 

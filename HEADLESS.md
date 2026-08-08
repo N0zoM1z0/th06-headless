@@ -71,6 +71,16 @@ observation. It is intended for short counterfactual labels where serializing
 every intermediate hazard would cost more than the game logic. Batch mode
 offers the equivalent `--trace-final-only` option together with `--trace`.
 
+`STEP <absolute_terminal_tick>` forks an interactive child from the current
+checkpoint. The child writes the checkpoint observation as one JSON line, then
+accepts one ordinary Bomb-free movement action and writes one observation per
+tick, exactly like top-level `--step`. After its terminal observation, the
+immutable parent writes `DONE <child_pid> <status>` and resumes the control
+protocol. Parent and child deliberately time-share the same ordinary pipes;
+send no forkserver control command while a STEP child is active. This mode is
+for dynamic native-gated counterfactual continuation, where a static action
+file would cease to be authoritative after the first intervention.
+
 To branch from a later physical state without replaying its common prefix for
 every action, send:
 

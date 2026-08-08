@@ -157,7 +157,9 @@ Practice tick. It accepts serial `RUN <absolute-terminal-tick> <actions-path>
 <trace-path>` commands and returns `DONE <child-pid> <status>` after each
 copy-on-write child. `RUN_FINAL` retains only the terminal observation.
 `CHECKPOINT <tick> <prefix-actions-path>` first reconstructs a later immutable
-state once, then serves multiple short branches from it. `QUIT` leaves a nested
+state once, then serves multiple short branches from it. `STEP <tick>` starts a
+lockstep child at the current checkpoint so an external policy can dynamically
+revalidate every counterfactual continuation action. `QUIT` leaves a nested
 checkpoint or closes the root parent. It requires a fixed seed and cannot be
 combined with batch, step, or continue-after-HIT options. See
 [HEADLESS.md](HEADLESS.md#linux-cow-forkserver) for the complete protocol and
