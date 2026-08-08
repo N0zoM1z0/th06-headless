@@ -607,7 +607,8 @@ void HeadlessRuntime::WriteState(const char *terminalReason)
                  "\"player\":{\"x\":%.9g,\"y\":%.9g,\"state\":%d,"
                  "\"half_width\":%.9g,\"half_height\":%.9g,\"focused\":%s},"
                  "\"lives\":%d,\"bombs\":%d,\"score\":%u,\"power\":%d,"
-                 "\"rank\":%d,\"deaths\":%d,\"bombs_used\":%d,\"graze\":%d,\"bullets\":[",
+                 "\"rank\":%d,\"deaths\":%d,\"bombs_used\":%d,\"graze\":%d,"
+                 "\"source_context\":{\"timeline_time\":%d,\"next\":",
                  (unsigned long long)this->ticks, terminalReason == NULL ? "null" : terminalReason,
                  this->difficulty, this->character, this->shotType, this->practiceStage, this->actualSeed,
                  g_Supervisor.curState, g_GameManager.currentStage,
@@ -616,7 +617,18 @@ void HeadlessRuntime::WriteState(const char *terminalReason)
                  g_Player.hitboxSize.x, g_Player.hitboxSize.y, g_Player.isFocus ? "true" : "false",
                  g_GameManager.livesRemaining, g_GameManager.bombsRemaining, g_GameManager.score,
                  g_GameManager.currentPower, g_GameManager.rank, g_GameManager.deaths,
-                 g_GameManager.bombsUsed, g_GameManager.grazeInStage);
+                 g_GameManager.bombsUsed, g_GameManager.grazeInStage, g_EnemyManager.timelineTime.current);
+    if (g_EnemyManager.timelineInstr == NULL || g_EnemyManager.timelineInstr->time < 0)
+    {
+        std::fprintf(this->traceFile, "null");
+    }
+    else
+    {
+        std::fprintf(this->traceFile, "{\"time\":%d,\"arg0\":%d,\"opcode\":%d,\"size\":%d}",
+                     (i32)g_EnemyManager.timelineInstr->time, (i32)g_EnemyManager.timelineInstr->arg0,
+                     (i32)g_EnemyManager.timelineInstr->opCode, (i32)g_EnemyManager.timelineInstr->size);
+    }
+    std::fprintf(this->traceFile, "},\"bullets\":[");
     bool first = true;
     for (const Bullet &bullet : g_BulletManager.bullets)
     {
