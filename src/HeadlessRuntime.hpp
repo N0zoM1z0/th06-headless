@@ -18,6 +18,8 @@ struct HeadlessRuntime
     i32 shotType = 0;
     bool autoShoot = false;
     bool stepMode = false;
+    bool forkserverMode = false;
+    bool forkserverChild = false;
     bool continueAfterHit = false;
     const char *actionsPath = NULL;
     const char *tracePath = NULL;
@@ -41,6 +43,7 @@ struct HeadlessRuntime
     void WriteState(const char *terminalReason);
     bool ShouldStopForHit() const;
     bool AdvanceTick();
+    bool EnterForkserverChild();
 };
 
 extern HeadlessRuntime g_HeadlessRuntime;

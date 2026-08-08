@@ -17,6 +17,11 @@
 #include <cstring>
 #include <limits>
 
+#if defined(__linux__)
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
+
 HeadlessRuntime g_HeadlessRuntime;
 
 namespace
@@ -41,7 +46,7 @@ void PrintUsage(const char *program)
                  "Usage: %s [--headless] [--max-ticks N] [--seed N] "
                  "[--practice-stage 1..6] [--difficulty 0..3] [--character 0..1] "
                  "[--shot-type 0..1] [--actions PATH] [--trace PATH] [--step] [--auto-shoot] "
-                 "[--continue-after-hit]\n",
+                 "[--continue-after-hit] [--forkserver]\n",
                  program);
 }
 
@@ -177,6 +182,10 @@ bool HeadlessRuntime::ParseArguments(int argc, char *argv[])
         {
             this->stepMode = true;
         }
+        else if (std::strcmp(argv[i], "--forkserver") == 0)
+        {
+            this->forkserverMode = true;
+        }
         else if (std::strcmp(argv[i], "--continue-after-hit") == 0)
         {
             this->continueAfterHit = true;
@@ -196,7 +205,8 @@ bool HeadlessRuntime::ParseArguments(int argc, char *argv[])
 
     if (!this->enabled &&
         (this->maxTicks != 0 || this->seedProvided || this->practiceStage != 0 || this->actionsPath != NULL ||
-         this->tracePath != NULL || this->autoShoot || this->stepMode || this->continueAfterHit))
+         this->tracePath != NULL || this->autoShoot || this->stepMode || this->forkserverMode ||
+         this->continueAfterHit))
     {
         std::fprintf(stderr, "headless-only runtime options require --headless\n");
         return false;
@@ -216,6 +226,22 @@ bool HeadlessRuntime::ParseArguments(int argc, char *argv[])
         std::fprintf(stderr, "--step cannot be combined with --actions or --trace\n");
         return false;
     }
+    if (this->forkserverMode &&
+        (this->practiceStage == 0 || !this->seedProvided || this->maxTicks != 0 || this->stepMode ||
+         this->actionsPath != NULL || this->tracePath != NULL || this->continueAfterHit))
+    {
+        std::fprintf(stderr,
+                     "--forkserver requires fixed-seed Practice mode and cannot combine with "
+                     "--max-ticks, --step, --actions, --trace, or --continue-after-hit\n");
+        return false;
+    }
+#if !defined(__linux__)
+    if (this->forkserverMode)
+    {
+        std::fprintf(stderr, "--forkserver is available only on Linux\n");
+        return false;
+    }
+#endif
     return true;
 }
 
@@ -314,6 +340,14 @@ u16 HeadlessRuntime::NextInput()
     {
         return 0;
     }
+    if (this->forkserverMode && !this->forkserverChild)
+    {
+        if (!this->EnterForkserverChild())
+        {
+            this->inputError = true;
+            return 0;
+        }
+    }
     if (this->actionsFile == NULL)
     {
         return this->autoShoot ? TH_BUTTON_SHOOT : 0;
@@ -371,6 +405,104 @@ u16 HeadlessRuntime::NextInput()
         return 0;
     }
     return result;
+}
+
+bool HeadlessRuntime::EnterForkserverChild()
+{
+#if !defined(__linux__)
+    return false;
+#else
+    std::fprintf(stdout, "READY %llu\n", (unsigned long long)this->ticks);
+    std::fflush(stdout);
+    for (;;)
+    {
+        char line[4096];
+        if (std::fgets(line, sizeof(line), stdin) == NULL)
+        {
+            std::fprintf(stderr, "Headless forkserver control stream closed\n");
+            std::_Exit(0);
+        }
+        char command[16];
+        unsigned long long terminalTick;
+        char actions[1536];
+        char trace[1536];
+        char extra;
+        if (std::sscanf(line, "%15s", command) != 1)
+        {
+            std::fprintf(stdout, "ERROR empty-command\n");
+            std::fflush(stdout);
+            continue;
+        }
+        if (std::strcmp(command, "QUIT") == 0)
+        {
+            std::fflush(NULL);
+            std::_Exit(0);
+        }
+        if (std::sscanf(line, "%15s %llu %1535s %1535s %c", command, &terminalTick, actions, trace, &extra) != 4 ||
+            std::strcmp(command, "RUN") != 0 || terminalTick <= this->ticks)
+        {
+            std::fprintf(stdout, "ERROR expected-RUN-terminal_tick-actions-trace\n");
+            std::fflush(stdout);
+            continue;
+        }
+        std::fflush(NULL);
+        pid_t child = fork();
+        if (child < 0)
+        {
+            std::fprintf(stdout, "ERROR fork-failed\n");
+            std::fflush(stdout);
+            continue;
+        }
+        if (child == 0)
+        {
+            this->forkserverChild = true;
+            this->maxTicks = terminalTick;
+            this->actionRepeatsRemaining = 0;
+            this->repeatedAction = 0;
+            this->inputError = false;
+            this->actionsFile = std::fopen(actions, "r");
+            this->traceFile = std::fopen(trace, "w");
+            this->ownsActionsFile = this->actionsFile != NULL;
+            this->ownsTraceFile = this->traceFile != NULL;
+            if (this->actionsFile == NULL || this->traceFile == NULL)
+            {
+                std::perror(this->actionsFile == NULL ? actions : trace);
+                this->CloseIo();
+                std::_Exit(125);
+            }
+            // Include the exact fork checkpoint so a forked trace has the same
+            // observation contract as a fresh process trace.
+            this->WriteState(NULL);
+            return true;
+        }
+
+        int status = 0;
+        pid_t waited;
+        do
+        {
+            waited = waitpid(child, &status, 0);
+        } while (waited < 0 && errno == EINTR);
+        if (waited < 0)
+        {
+            std::fprintf(stdout, "ERROR waitpid-failed\n");
+        }
+        else if (WIFEXITED(status))
+        {
+            std::fprintf(stdout, "DONE %d %d\n", (int)child, WEXITSTATUS(status));
+        }
+        else if (WIFSIGNALED(status))
+        {
+            // Keep the completion protocol machine-readable.  128+signal is
+            // the conventional shell representation of a signalled child.
+            std::fprintf(stdout, "DONE %d %d\n", (int)child, 128 + WTERMSIG(status));
+        }
+        else
+        {
+            std::fprintf(stdout, "DONE %d unknown-status\n", (int)child);
+        }
+        std::fflush(stdout);
+    }
+#endif
 }
 
 bool HeadlessRuntime::ShouldStopForHit() const

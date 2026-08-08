@@ -27,6 +27,8 @@ music, font, or other proprietary asset is included.
 - Reproduce runs with a fixed 16-bit RNG seed and a per-tick action stream.
 - Drive episodes in batch mode or through a lockstep JSON observation/action
   protocol suitable for an RL environment wrapper.
+- Reset fixed-seed Practice episodes from a single-threaded Linux copy-on-write
+  stage-entry checkpoint for short counterfactual searches.
 - Export player, RNG, bullet, laser, enemy, ECL-context, resource, and terminal
   state as JSONL.
 - Fail closed on the first physical HIT, malformed/exhausted input, or unknown
@@ -53,12 +55,16 @@ Using an independently supplied original Japanese TH06 data installation:
 - all six Practice stages started through the same parameterized path and
   advanced game logic;
 - two independent 600-tick Stage 6 runs with seed 7 and the same actions
-  produced byte-identical JSONL traces;
+  produced byte-identical observation-v2 JSONL traces; two children from one
+  COW parent also matched that fresh-process trace byte for byte;
 - changing the seed changed RNG state at tick 1;
 - a stationary Stage 6 run stopped on its first physical HIT at tick 848;
 - a 5,000-tick run reached about 1,587 logic ticks/s without tracing and 1,385
   ticks/s with a 61.6 MB exported-hazard trace on one loaded VPS, both below
   38 MiB process RSS.
+- twenty stationary Stage 6 episodes averaged 0.212 seconds through the COW
+  forkserver and 0.321 seconds as fresh processes on the same loaded VPS, a
+  1.52x stage-reset speedup.
 
 Those measurements describe one machine and one revision, not a scaling or
 Windows-equivalence guarantee. See [HEADLESS.md](HEADLESS.md) for the protocol
@@ -137,6 +143,16 @@ The process writes the initial JSON observation to stdout, reads one movement
 action from stdin, advances one logic tick, writes the next observation, and
 repeats. Diagnostics stay on stderr. Do not allocate a PTY: use ordinary pipes
 so JSON framing and process ownership remain unambiguous.
+
+## Copy-on-write episode reset (Linux)
+
+`--forkserver` creates a single-threaded immutable parent at the first physical
+Practice tick. It accepts serial `RUN <absolute-terminal-tick> <actions-path>
+<trace-path>` commands and returns `DONE <child-pid> <status>` after each
+copy-on-write child. `QUIT` closes the parent. It requires a fixed seed and
+cannot be combined with batch, step, or continue-after-HIT options. See
+[HEADLESS.md](HEADLESS.md#linux-cow-forkserver) for the complete protocol and
+evidence boundary.
 
 ## Safety and reproducibility contract
 

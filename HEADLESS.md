@@ -22,8 +22,13 @@ file contains either one action per line or `<repeat-count> <action>`. The
 accepted vocabulary is the repository's 18 movement actions (`stay`, the eight
 directions, and their `_fast` variants). Bomb is not representable; malformed,
 unknown, forbidden, or exhausted action streams fail closed. `--auto-shoot`
-adds Shoot without changing the movement action. `--trace` writes one JSON
-record per logic tick with player state, RNG state, bullets, lasers, and enemies.
+adds Shoot without changing the movement action. `--trace` writes one
+`th06-headless-observation-v2` JSON record per logic tick. In addition to
+player and RNG state, it retains collision sizes and complete EX-motion state
+for bullets, timing and geometry for lasers, and contact geometry plus observed
+velocity and ECL context for enemies. These fields expose reconstructed game
+state; they are not a claim that the shipped executable exposes the same
+observation to a live agent.
 
 The default episode stops on the first physical HIT and emits
 `"terminal_reason":"physical-hit"`. `--continue-after-hit` is an explicit
@@ -34,6 +39,40 @@ The process emits the initial JSON observation on stdout, accepts one action
 line on stdin, advances one logic tick, emits the next observation, and repeats.
 Diagnostics stay on stderr. Run-length action lines remain available, although
 one action per line is the simplest lockstep protocol.
+
+## Linux COW forkserver
+
+On Linux, a fixed-seed Practice run can stop at its first physical stage-entry
+tick and serve serial copy-on-write children:
+
+```sh
+./th06 --headless --forkserver --seed 7 \
+  --practice-stage 6 --difficulty 3 --character 0 --shot-type 0 --auto-shoot
+```
+
+The parent writes `READY <checkpoint_tick>` to stdout. Send one line per child:
+
+```text
+RUN <absolute_terminal_tick> <actions_path> <trace_path>
+```
+
+After the child terminates, the parent writes `DONE <child_pid> <status>` and
+returns to the unchanged stage-entry checkpoint. `QUIT` stops the parent.
+Paths cannot contain whitespace. The protocol is deliberately serial; use a
+small number of independently resource-limited parents for parallel work.
+Sound initialization is skipped in headless mode so the checkpoint is actually
+single threaded before `fork()`. Every child still stops at its first physical
+HIT, and its trace includes the exact checkpoint observation.
+
+This is a reset optimization, not a replacement game model and not an
+arbitrary-state snapshot format. On one loaded VPS, twenty stationary Stage 6
+episodes averaged 0.212 seconds through one forkserver versus 0.321 seconds as
+fresh processes (1.52x). The same forkserver produced two byte-identical
+600-tick children which also matched a fresh process byte for byte. The gain is
+therefore useful for many short counterfactual branches, but modest for long
+episodes. Keep child execution serial in a shared game directory; use separate
+working directories before running multiple parents that may reach score or
+replay persistence paths.
 
 This still needs the original Japanese TH06 data archives. Those proprietary
 files are not part of this repository and must never be committed.
