@@ -1,6 +1,6 @@
 # Headless logic-mode spike
 
-This branch contains an initial Linux headless mode intended for deterministic
+This branch contains a Linux headless mode intended for deterministic
 simulation experiments:
 
 ```sh
@@ -40,12 +40,13 @@ files are not part of this repository and must never be committed.
 
 ## Evidence boundary
 
-This is not yet an RL environment and is not equivalent to physical validation.
-The next required pieces are:
+The lockstep protocol is sufficient for an external RL environment wrapper,
+and repeated Linux runs have produced byte-identical traces with original
+Japanese data. That establishes deterministic Linux execution, not equivalence
+to the shipped executable.
 
-1. explicit terminal reasons and lossless source-context identifiers;
-2. replay/action-stream differential tests against the shipped game; and
-3. multi-process orchestration with explicit CPU and memory limits.
-
-Until differential tests pass, use this mode only as an acceleration harness.
-The shipped Windows game remains the final physical-run evidence.
+The next hard gate is replay/action-stream differential testing against a
+Windows exporter using the same data, scope, seed, and actions. Multi-process
+orchestration must also impose explicit CPU and memory limits. Until the
+differential gate passes, use this mode as an acceleration harness and keep the
+shipped Windows game as final physical-run evidence.

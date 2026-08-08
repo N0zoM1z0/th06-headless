@@ -1,92 +1,160 @@
-[![Discord][discord-badge]][discord] <- click here to join discord server.
+# th06-headless
 
-[discord]: https://discord.gg/VyGwAjrh9a
-[discord-badge]: https://img.shields.io/discord/1147558514840064030?color=%237289DA&logo=discord&logoColor=%23FFFFFF
+A deterministic, accelerated Linux logic runtime for Touhou 6 (Embodiment of
+Scarlet Devil) solver, reinforcement-learning, and replay research.
 
-> This fork adds a deterministic Linux logic-headless runtime for solver and
-> reinforcement-learning research. See [HEADLESS.md](HEADLESS.md) for the
-> action/observation protocol, safety boundary, and current evidence limits.
-> Original TH06 executables, data archives, music, and fonts are not included.
+It is the simulator and data-generation counterpart of
+[`N0zoM1z0/touhou-solver-th06-rl`](https://github.com/N0zoM1z0/touhou-solver-th06-rl),
+which owns corpus benchmarking, native safety gating, offline learning, and the
+real Windows-agent validation path.
 
-This is the readme for the portable fork of EoSD. For the readme of the decomp project, see [here](https://github.com/GensokyoClub/th06/blob/master/README.md).
+This is a source-only research fork of
+[GensokyoClub/th06](https://github.com/GensokyoClub/th06), built on its
+official `portable` branch. It executes reconstructed TH06 game logic against
+user-supplied original Japanese game data. No game executable, DAT archive,
+music, font, or other proprietary asset is included.
 
-EoSD-portable is a port of Touhou 6 using SDL2 and OpenGL (with a more general renderer abstraction layer hopefully on the way).
-This enables theoretical portability to any system supported by SDL2, with Linux, Windows, and macOS in particular being known to work.
-Builds for the BSDs and other Unices are also almost certainly possible, but may require some slight modifications to the build system.
+> **Research status:** repeatable Linux execution is demonstrated, but
+> bit-for-bit equivalence with the shipped Windows executable has not yet been
+> established. Use headless mode to accelerate simulation and learning; keep
+> the original Windows game as the final validation target.
 
-### Platform Requirements
+## Why this fork exists
 
-- SDL2, SDL2-image, and SDL2-ttf support
-- C++20 standard library support
-- A little endian architecture (though big endian support is currently being worked on)
-- OpenGL ES 1.1, OpenGL 1.3, or GL 2.1 / GL ES 2.0 / WebGL support
+- Run game logic without a window, audio device, rendering, buffer swaps, or
+  real-time frame pacing.
+- Select Practice Stage 1-6, difficulty, character, and shot type directly.
+- Reproduce runs with a fixed 16-bit RNG seed and a per-tick action stream.
+- Drive episodes in batch mode or through a lockstep JSON observation/action
+  protocol suitable for an RL environment wrapper.
+- Export player, RNG, bullet, laser, enemy, ECL-context, resource, and terminal
+  state as JSONL.
+- Fail closed on the first physical HIT, malformed/exhausted input, or unknown
+  action. Bomb is deliberately not part of the action vocabulary.
 
-### Dependencies
+The implementation does not contain boss scripts, frame-specific movement, or
+an online search planner. It exposes the game dynamics; a solver remains a
+separate component.
 
-EoSD-portable has the following dependencies:
+## Related project
 
-- `SDL2`
-- `SDL2_image`
-- `SDL2_ttf`
-- `libasound` (Optional and Linux-only, enables MIDI support. This will almost always be present as part of a desktop distro.)
+Use
+[`touhou-solver-th06-rl`](https://github.com/N0zoM1z0/touhou-solver-th06-rl)
+for the learner and solver side: corpus quality analysis, geometry/planning/
+decision/learning benchmarks, conservative offline RL, safe-action policy
+ranking, and deployment against the original Windows game. This repository is
+kept focused on the Linux game-runtime boundary so it can also support other
+research clients.
 
-On Windows and macOS, MIDI support uses the system APIs and needs no extra dependencies.
+## Current evidence
 
-In addition, building uses [`premake5`](https://premake.github.io/download) and a compiler that supports C++20.
+Using an independently supplied original Japanese TH06 data installation:
 
-#### Building
+- all six Practice stages started through the same parameterized path and
+  advanced game logic;
+- two independent 600-tick Stage 6 runs with seed 7 and the same actions
+  produced byte-identical JSONL traces;
+- changing the seed changed RNG state at tick 1;
+- a stationary Stage 6 run stopped on its first physical HIT at tick 848;
+- a 5,000-tick run reached about 1,587 logic ticks/s without tracing and 1,385
+  ticks/s with a 61.6 MB exported-hazard trace on one loaded VPS, both below
+  38 MiB process RSS.
 
-In the repository root directory, run `premake5` with the desired build system as an argument (a list can be seen by running `premake5 --help`).
-This will output the build files to the `build` directory, and then compilation may be done with the desired build system.
+Those measurements describe one machine and one revision, not a scaling or
+Windows-equivalence guarantee. See [HEADLESS.md](HEADLESS.md) for the protocol
+and validation boundary.
 
-##### Build Options (Use with Premake Invocation)
-`--no-asoundlib`: On Linux, doesn't build MIDI support. Removes libasound as a dev and runtime dependency
-`--use-c23-embed`: Uses `#embed` for resource inclusion instead of a lua script in the Premake file.
+## Build on Debian or Ubuntu
 
-##### Build Example (Debian-based Linux)
+Requirements are a C++20 compiler, Premake 5, SDL2, SDL2_image, and SDL2_ttf.
+ALSA is optional.
 
-Obtain dependencies:
+```sh
+sudo apt install build-essential libsdl2-dev libsdl2-image-dev libsdl2-ttf-dev
+premake5 gmake --no-asoundlib
+make -C build config=release -j4
+```
 
-`sudo apt install build-essential libsdl2-dev libsdl2-image-dev libsdl2-ttf-dev libasound2-dev`
+The resulting executable is `./th06`. Use a conservative `-j` value on shared
+hosts. The upstream portable renderer also supports normal windowed Linux,
+Windows, and macOS builds; see the
+[portable branch](https://github.com/GensokyoClub/th06/tree/portable) for its
+broader platform background.
 
-Generate makefile:
+## Supply game data
 
-`premake5 gmake`
+Put the built executable in an original Japanese TH06 game directory (or run it
+with that directory as the working directory). The portable runtime expects the
+Japanese DAT filenames and a compatible Japanese font named `msgothic.ttc`.
 
-Compile:
+```sh
+cp ./th06 /path/to/japanese-th06/th06-headless
+cd /path/to/japanese-th06
+```
 
-`cd build && make -j16`
+Do not publish or commit the game directory or generated traces.
 
-##### Build Example (macOS)
+## Batch replay
 
-Install the Xcode Command Line Tools (provides the compiler), if not already present:
+An action file accepts either one action per line or a run-length encoded
+`<count> <action>` line:
 
-`xcode-select --install`
+```text
+120 stay
+120 right_fast
+120 left
+240 stay
+```
 
-Obtain dependencies (using [Homebrew](https://brew.sh)):
+Run a deterministic Stage 6 episode:
 
-`brew install premake sdl2 sdl2_image sdl2_ttf`
+```sh
+./th06-headless --headless --seed 7 --max-ticks 600 \
+  --practice-stage 6 --difficulty 3 --character 0 --shot-type 0 \
+  --actions actions.txt --trace trace.jsonl --auto-shoot
+```
 
-Generate makefile:
+Difficulty uses `0..3`; character and shot type each use `0..1`. The movement
+vocabulary is `stay`, the eight compass directions, and their `_fast` variants.
+Normal movement is focused; `_fast` movement is unfocused. `--auto-shoot`
+controls Shoot independently. Bomb cannot be encoded.
 
-`premake5 gmake`
+By default, the process stops on the first physical HIT. The explicit
+`--continue-after-hit` option is intended only for simulation studies of the
+shipped respawn behavior.
 
-Compile:
+## Lockstep environment protocol
 
-`cd build && make -j16`
+Use `--step` instead of `--actions` and `--trace`:
 
-### Use
+```sh
+./th06-headless --headless --seed 7 --max-ticks 3600 \
+  --practice-stage 6 --difficulty 3 --character 0 --shot-type 0 \
+  --step --auto-shoot
+```
 
-EoSD-portable is designed to be a drop-in replacement for the vanilla EoSD binary.
-You will also need to add a font to your game directory with the filename `msgothic.ttc`.
-This may be the actual MS Gothic, taken from a Windows machine, or a compatible font such as Kochi Gothic.
-EoSD-portable uses the Japanese filenames (e.g. 紅魔郷CM.DAT, 東方紅魔郷.cfg). English and other patches, static or thcrap, do not currently work.
-A Japanese locale is not required.
+The process writes the initial JSON observation to stdout, reads one movement
+action from stdin, advances one logic tick, writes the next observation, and
+repeats. Diagnostics stay on stderr. Do not allocate a PTY: use ordinary pipes
+so JSON framing and process ownership remain unambiguous.
 
-# Decomp Credits
+## Safety and reproducibility contract
 
-We would like to extend our thanks to the following individuals for their
-invaluable contributions:
+- A scope is the explicit tuple `(difficulty, character, shot type, stage)`;
+  data and models should not silently mix across it.
+- Unknown actions, `bomb`, and exhausted input terminate with `input-error`
+  before another game-calculation tick.
+- Default first-HIT termination is `physical-hit`; tick bounds are reported as
+  `tick-limit`.
+- Headless source state can be richer than observations available to a real
+  agent. Deployment-only fields, capture latency, uncertainty, and delivery
+  failures must be modeled explicitly rather than hidden by the simulator.
+- Differential replay against the shipped Windows game is the remaining hard
+  promotion gate.
 
-- @EstexNT for porting the [`var_order` pragma](scripts/pragma_var_order.cpp) to
-  MSVC7.
+## Upstream and credits
+
+This fork builds on the reverse-engineering and portability work of the
+[GensokyoClub TH06 project](https://github.com/GensokyoClub/th06). The original
+portable README and contributor history remain available in upstream Git
+history. Project license terms are in [LICENSE](LICENSE).
