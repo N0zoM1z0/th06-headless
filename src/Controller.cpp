@@ -5,6 +5,7 @@
 #include <SDL2/SDL_scancode.h>
 
 #include "GameErrorContext.hpp"
+#include "HeadlessRuntime.hpp"
 #include "Supervisor.hpp"
 #include "i18n.hpp"
 #include "utils.hpp"
@@ -360,6 +361,10 @@ const u8 *Controller::GetControllerState()
 
 u16 Controller::GetInput(void)
 {
+    if (g_HeadlessRuntime.enabled)
+    {
+        return g_HeadlessRuntime.NextInput();
+    }
     u16 buttons = 0;
 
     buttons |= KEYBOARD_KEY_PRESSED(TH_BUTTON_UP, SDL_SCANCODE_UP);

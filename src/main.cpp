@@ -23,6 +23,10 @@ int main(int argc, char *argv[])
     }
     g_HeadlessRuntime.ConfigureEnvironment();
     const bool headlessAtLaunch = g_HeadlessRuntime.enabled;
+    if (!g_HeadlessRuntime.InitializeIo())
+    {
+        return 2;
+    }
 
     i32 renderResult = 0;
     //    MSG msg;
@@ -81,6 +85,7 @@ restart:
     {
         goto stop;
     }
+    g_HeadlessRuntime.ConfigureDirectPractice();
     if (!g_Supervisor.cfg.windowed)
     {
         SDL_ShowCursor(SDL_DISABLE);
@@ -141,6 +146,7 @@ restart:
 stop:
     g_Chain.Release();
     g_SoundPlayer.Release();
+    g_HeadlessRuntime.CloseIo();
 
     delete g_AnmManager;
     g_AnmManager = NULL;

@@ -51,7 +51,13 @@ RenderResult GameWindow::Render()
         {
             return RENDER_RESULT_EXIT_ERROR;
         }
-        if (g_HeadlessRuntime.AdvanceTick())
+        bool reachedLimit = g_HeadlessRuntime.AdvanceTick();
+        g_HeadlessRuntime.WriteState();
+        if (g_HeadlessRuntime.inputError)
+        {
+            return RENDER_RESULT_EXIT_ERROR;
+        }
+        if (reachedLimit)
         {
             return RENDER_RESULT_EXIT_SUCCESS;
         }

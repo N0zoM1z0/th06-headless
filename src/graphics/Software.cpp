@@ -1,5 +1,6 @@
 #include "Software.hpp"
 #include "GameWindow.hpp"
+#include "HeadlessRuntime.hpp"
 #include "Supervisor.hpp"
 #include "i18n.hpp"
 #include "utils.hpp"
@@ -236,6 +237,10 @@ void Software::SetClearDepth(f32 depth)
 
 void Software::Clear(u32 clearBits)
 {
+    if (g_HeadlessRuntime.enabled)
+    {
+        return;
+    }
     if (clearBits & CLEAR_COLOR_BUFFER)
     {
         std::fill(framebuffer, framebuffer + GAME_WINDOW_WIDTH * GAME_WINDOW_HEIGHT, clearColor);
@@ -645,6 +650,10 @@ void Software::Draw(PrimitiveType type, i32 start, i32 count)
 
 void Software::SwapBuffers()
 {
+    if (g_HeadlessRuntime.enabled)
+    {
+        return;
+    }
     SDL_UpdateTexture(framebufferTexture, NULL, framebuffer, GAME_WINDOW_WIDTH * sizeof(u32));
     SDL_RenderCopy(renderer, framebufferTexture, NULL, NULL);
     SDL_RenderPresent(renderer);
