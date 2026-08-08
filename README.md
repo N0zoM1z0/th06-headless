@@ -3,6 +3,11 @@
 [discord]: https://discord.gg/VyGwAjrh9a
 [discord-badge]: https://img.shields.io/discord/1147558514840064030?color=%237289DA&logo=discord&logoColor=%23FFFFFF
 
+> This fork adds a deterministic Linux logic-headless runtime for solver and
+> reinforcement-learning research. See [HEADLESS.md](HEADLESS.md) for the
+> action/observation protocol, safety boundary, and current evidence limits.
+> Original TH06 executables, data archives, music, and fonts are not included.
+
 This is the readme for the portable fork of EoSD. For the readme of the decomp project, see [here](https://github.com/GensokyoClub/th06/blob/master/README.md).
 
 EoSD-portable is a port of Touhou 6 using SDL2 and OpenGL (with a more general renderer abstraction layer hopefully on the way).
