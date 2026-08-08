@@ -8,6 +8,12 @@
 #include <cstring>
 #include <type_traits>
 
+#ifndef SDL_FLOATWORDORDER
+// SDL added this spelling after the 2.0.20 shipped by Ubuntu 22.04.  The
+// supported x86_64 build uses the same word order for integers and floats.
+#define SDL_FLOATWORDORDER SDL_BYTEORDER
+#endif
+
 static_assert(SDL_BYTEORDER == SDL_LIL_ENDIAN || SDL_BYTEORDER == SDL_BIG_ENDIAN,
               "System endian must be either big or little!");
 
