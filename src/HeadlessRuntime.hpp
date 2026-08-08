@@ -29,6 +29,8 @@ struct HeadlessRuntime
     u16 repeatedAction = 0;
     bool inputReady = false;
     bool inputError = false;
+    f32 previousLaserAngles[64] = {};
+    bool previousLaserActive[64] = {};
 
     bool ParseArguments(int argc, char *argv[]);
     void ConfigureEnvironment() const;

@@ -11,6 +11,7 @@
 #include <SDL2/SDL.h>
 #include <cctype>
 #include <cerrno>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -388,18 +389,24 @@ void HeadlessRuntime::WriteState(const char *terminalReason)
         return;
     }
     std::fprintf(this->traceFile,
-                 "{\"tick\":%llu,\"terminal_reason\":%s,"
+                 "{\"schema\":\"th06-headless-observation-v2\","
+                 "\"tick\":%llu,\"terminal_reason\":%s,"
                  "\"scope\":{\"difficulty\":%d,\"character\":%d,\"shot_type\":%d,\"stage\":%d},"
                  "\"initial_seed\":%u,\"supervisor_state\":%d,\"stage\":%d,\"game_frame\":%u,"
                  "\"rng_seed\":%u,\"rng_generation\":%u,\"input\":%u,"
-                 "\"player\":{\"x\":%.9g,\"y\":%.9g,\"state\":%d},"
-                 "\"lives\":%d,\"bombs\":%d,\"score\":%u,\"bullets\":[",
+                 "\"player\":{\"x\":%.9g,\"y\":%.9g,\"state\":%d,"
+                 "\"half_width\":%.9g,\"half_height\":%.9g,\"focused\":%s},"
+                 "\"lives\":%d,\"bombs\":%d,\"score\":%u,\"power\":%d,"
+                 "\"rank\":%d,\"deaths\":%d,\"bombs_used\":%d,\"graze\":%d,\"bullets\":[",
                  (unsigned long long)this->ticks, terminalReason == NULL ? "null" : terminalReason,
                  this->difficulty, this->character, this->shotType, this->practiceStage, this->actualSeed,
                  g_Supervisor.curState, g_GameManager.currentStage,
                  g_GameManager.gameFrames, g_Rng.seed, g_Rng.generationCount, g_CurFrameInput,
                  g_Player.positionCenter.x, g_Player.positionCenter.y, g_Player.playerState,
-                 g_GameManager.livesRemaining, g_GameManager.bombsRemaining, g_GameManager.score);
+                 g_Player.hitboxSize.x, g_Player.hitboxSize.y, g_Player.isFocus ? "true" : "false",
+                 g_GameManager.livesRemaining, g_GameManager.bombsRemaining, g_GameManager.score,
+                 g_GameManager.currentPower, g_GameManager.rank, g_GameManager.deaths,
+                 g_GameManager.bombsUsed, g_GameManager.grazeInStage);
     bool first = true;
     for (const Bullet &bullet : g_BulletManager.bullets)
     {
@@ -407,40 +414,93 @@ void HeadlessRuntime::WriteState(const char *terminalReason)
         {
             continue;
         }
-        std::fprintf(this->traceFile, "%s{\"x\":%.9g,\"y\":%.9g,\"vx\":%.9g,\"vy\":%.9g,\"state\":%u}",
+        const f32 spriteWidth = bullet.sprites.spriteBullet.sprite == NULL
+                                    ? 0.0f
+                                    : bullet.sprites.spriteBullet.sprite->widthPx;
+        const f32 spriteHeight = bullet.sprites.spriteBullet.sprite == NULL
+                                     ? 0.0f
+                                     : bullet.sprites.spriteBullet.sprite->heightPx;
+        std::fprintf(this->traceFile,
+                     "%s{\"x\":%.9g,\"y\":%.9g,\"vx\":%.9g,\"vy\":%.9g,"
+                     "\"half_width\":%.9g,\"half_height\":%.9g,"
+                     "\"sprite_half_width\":%.9g,\"sprite_half_height\":%.9g,"
+                     "\"state\":%u,\"ex_flags\":%u,\"acceleration_x\":%.9g,"
+                     "\"acceleration_y\":%.9g,\"speed\":%.9g,\"angle\":%.9g,"
+                     "\"curve_speed_acceleration\":%.9g,\"curve_angular_velocity\":%.9g,"
+                     "\"turn_speed\":%.9g,\"direction_rotation\":%.9g,"
+                     "\"timer\":%d,\"timer_float\":%.9g,\"acceleration_duration\":%d,"
+                     "\"direction_interval\":%d,\"direction_num_times\":%d,"
+                     "\"direction_max_times\":%d}",
                      first ? "" : ",", bullet.pos.x, bullet.pos.y, bullet.velocity.x, bullet.velocity.y,
-                     bullet.state);
+                     bullet.sprites.grazeSize.x / 2.0f, bullet.sprites.grazeSize.y / 2.0f,
+                     spriteWidth / 2.0f, spriteHeight / 2.0f, bullet.state, bullet.exFlags,
+                     bullet.ex4Acceleration.x, bullet.ex4Acceleration.y, bullet.speed, bullet.angle,
+                     bullet.ex5Float0, bullet.ex5Float1, bullet.dirChangeSpeed, bullet.dirChangeRotation,
+                     bullet.timer.current, bullet.timer.AsFramesFloat(), bullet.ex5Int0,
+                     bullet.dirChangeInterval, bullet.dirChangeNumTimes, bullet.dirChangeMaxTimes);
         first = false;
     }
     std::fprintf(this->traceFile, "],\"lasers\":[");
     first = true;
-    for (const Laser &laser : g_BulletManager.lasers)
+    bool currentLaserActive[64] = {};
+    for (u32 laserIndex = 0;
+         laserIndex < sizeof(g_BulletManager.lasers) / sizeof(g_BulletManager.lasers[0]);
+         laserIndex++)
     {
+        const Laser &laser = g_BulletManager.lasers[laserIndex];
         if (!laser.inUse)
         {
             continue;
         }
+        currentLaserActive[laserIndex] = true;
+        const bool angleTracked = this->previousLaserActive[laserIndex] && laser.timer.current > 0;
+        const f32 angularVelocity = angleTracked
+                                        ? std::remainder(
+                                              laser.angle - this->previousLaserAngles[laserIndex],
+                                              6.28318530717958647692f)
+                                        : 0.0f;
         std::fprintf(this->traceFile,
-                     "%s{\"x\":%.9g,\"y\":%.9g,\"angle\":%.9g,\"start\":%.9g,"
-                     "\"end\":%.9g,\"width\":%.9g,\"state\":%u}",
-                     first ? "" : ",", laser.pos.x, laser.pos.y, laser.angle, laser.startOffset,
-                     laser.endOffset, laser.width, laser.state);
+                     "%s{\"slot\":%u,\"x\":%.9g,\"y\":%.9g,\"angle\":%.9g,\"start\":%.9g,"
+                     "\"end\":%.9g,\"start_length\":%.9g,\"width\":%.9g,\"speed\":%.9g,"
+                     "\"start_time\":%d,\"graze_delay\":%d,\"duration\":%d,"
+                     "\"end_time\":%d,\"graze_interval\":%d,\"timer\":%d,"
+                     "\"flags\":%u,\"state\":%u,\"angular_velocity\":%.9g,"
+                     "\"angle_tracked\":%s}",
+                     first ? "" : ",", laserIndex, laser.pos.x, laser.pos.y, laser.angle, laser.startOffset,
+                     laser.endOffset, laser.startLength, laser.width, laser.speed, laser.startTime,
+                     laser.grazeDelay, laser.duration, laser.endTime, laser.grazeInterval,
+                     laser.timer.current, laser.flags, laser.state, angularVelocity,
+                     angleTracked ? "true" : "false");
+        this->previousLaserAngles[laserIndex] = laser.angle;
         first = false;
+    }
+    for (u32 laserIndex = 0; laserIndex < 64; laserIndex++)
+    {
+        this->previousLaserActive[laserIndex] = currentLaserActive[laserIndex];
     }
     std::fprintf(this->traceFile, "],\"enemies\":[");
     first = true;
-    for (const Enemy &enemy : g_EnemyManager.enemies)
+    for (u32 enemyIndex = 0;
+         enemyIndex < sizeof(g_EnemyManager.enemies) / sizeof(g_EnemyManager.enemies[0]);
+         enemyIndex++)
     {
+        const Enemy &enemy = g_EnemyManager.enemies[enemyIndex];
         if (!enemy.flags.active)
         {
             continue;
         }
         std::fprintf(this->traceFile,
-                     "%s{\"x\":%.9g,\"y\":%.9g,\"life\":%d,\"boss\":%s,\"ecl_sub\":%u,"
-                     "\"ecl_time\":%d}",
-                     first ? "" : ",", enemy.position.x, enemy.position.y, enemy.life,
-                     enemy.flags.isBoss ? "true" : "false", enemy.currentContext.subId,
-                     enemy.currentContext.time.current);
+                     "%s{\"slot\":%u,\"x\":%.9g,\"y\":%.9g,\"vx\":%.9g,\"vy\":%.9g,"
+                     "\"hitbox_width\":%.9g,\"hitbox_height\":%.9g,\"life\":%d,"
+                     "\"boss\":%s,\"contact_active\":%s,\"ecl_sub\":%u,\"ecl_time\":%d}",
+                     first ? "" : ",", enemyIndex, enemy.position.x, enemy.position.y,
+                     enemy.flags.unk4 ? -enemy.axisSpeed.x : enemy.axisSpeed.x, enemy.axisSpeed.y,
+                     enemy.hitboxDimensions.x / 1.5f, enemy.hitboxDimensions.y / 1.5f, enemy.life,
+                     enemy.flags.isBoss ? "true" : "false",
+                     (enemy.flags.unk8 && !enemy.flags.unk15 && enemy.flags.unk7 && enemy.flags.unk6)
+                         ? "true"
+                         : "false",
+                     enemy.currentContext.subId, enemy.currentContext.time.current);
         first = false;
     }
     std::fprintf(this->traceFile, "]}\n");
