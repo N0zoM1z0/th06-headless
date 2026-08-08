@@ -77,7 +77,13 @@ restart:
         return 1;
     }
 
-    g_SoundPlayer.InitializeDSound();
+    if (!headlessAtLaunch)
+    {
+        // Headless disables every sound path before stage initialization.
+        // Avoid creating SDL/audio worker threads so a later research
+        // forkserver can snapshot a genuinely single-threaded game state.
+        g_SoundPlayer.InitializeDSound();
+    }
     Controller::GetJoystickCaps();
     Controller::ResetKeyboard();
 
@@ -145,7 +151,10 @@ restart:
 
 stop:
     g_Chain.Release();
-    g_SoundPlayer.Release();
+    if (!headlessAtLaunch)
+    {
+        g_SoundPlayer.Release();
+    }
     g_HeadlessRuntime.CloseIo();
 
     delete g_AnmManager;
