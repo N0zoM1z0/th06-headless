@@ -12,6 +12,7 @@ struct HeadlessRuntime
     u16 actualSeed = 0;
     u64 maxTicks = 0;
     u64 ticks = 0;
+    u64 forkserverCheckpointTick = 0;
     i32 practiceStage = 0;
     i32 difficulty = 1;
     i32 character = 0;
@@ -20,6 +21,7 @@ struct HeadlessRuntime
     bool stepMode = false;
     bool forkserverMode = false;
     bool forkserverChild = false;
+    bool traceFinalOnly = false;
     bool continueAfterHit = false;
     const char *actionsPath = NULL;
     const char *tracePath = NULL;
@@ -33,6 +35,10 @@ struct HeadlessRuntime
     bool inputError = false;
     f32 previousLaserAngles[64] = {};
     bool previousLaserActive[64] = {};
+    f32 observedLaserAngularVelocities[64] = {};
+    bool observedLaserAngleTracked[64] = {};
+    u64 laserHistoryTick = 0;
+    bool laserHistoryInitialized = false;
 
     bool ParseArguments(int argc, char *argv[]);
     void ConfigureEnvironment() const;

@@ -65,6 +65,9 @@ Using an independently supplied original Japanese TH06 data installation:
 - twenty stationary Stage 6 episodes averaged 0.212 seconds through the COW
   forkserver and 0.321 seconds as fresh processes on the same loaded VPS, a
   1.52x stage-reset speedup.
+- eighteen 60-tick branches from one replayed tick-600 state took 0.289 seconds
+  versus 2.118 seconds for fresh prefix replays (7.32x), with all eighteen
+  terminal observations byte-identical to their fresh-process counterparts.
 
 Those measurements describe one machine and one revision, not a scaling or
 Windows-equivalence guarantee. See [HEADLESS.md](HEADLESS.md) for the protocol
@@ -129,6 +132,9 @@ By default, the process stops on the first physical HIT. The explicit
 `--continue-after-hit` option is intended only for simulation studies of the
 shipped respawn behavior.
 
+Add `--trace-final-only` to write just the terminal observation when a branch
+label does not need intermediate state.
+
 ## Lockstep environment protocol
 
 Use `--step` instead of `--actions` and `--trace`:
@@ -149,8 +155,11 @@ so JSON framing and process ownership remain unambiguous.
 `--forkserver` creates a single-threaded immutable parent at the first physical
 Practice tick. It accepts serial `RUN <absolute-terminal-tick> <actions-path>
 <trace-path>` commands and returns `DONE <child-pid> <status>` after each
-copy-on-write child. `QUIT` closes the parent. It requires a fixed seed and
-cannot be combined with batch, step, or continue-after-HIT options. See
+copy-on-write child. `RUN_FINAL` retains only the terminal observation.
+`CHECKPOINT <tick> <prefix-actions-path>` first reconstructs a later immutable
+state once, then serves multiple short branches from it. `QUIT` leaves a nested
+checkpoint or closes the root parent. It requires a fixed seed and cannot be
+combined with batch, step, or continue-after-HIT options. See
 [HEADLESS.md](HEADLESS.md#linux-cow-forkserver) for the complete protocol and
 evidence boundary.
 

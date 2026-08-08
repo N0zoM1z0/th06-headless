@@ -64,15 +64,37 @@ Sound initialization is skipped in headless mode so the checkpoint is actually
 single threaded before `fork()`. Every child still stops at its first physical
 HIT, and its trace includes the exact checkpoint observation.
 
-This is a reset optimization, not a replacement game model and not an
-arbitrary-state snapshot format. On one loaded VPS, twenty stationary Stage 6
+`RUN_FINAL` has the same arguments as `RUN`, but writes only the terminal JSON
+observation. It is intended for short counterfactual labels where serializing
+every intermediate hazard would cost more than the game logic. Batch mode
+offers the equivalent `--trace-final-only` option together with `--trace`.
+
+To branch from a later physical state without replaying its common prefix for
+every action, send:
+
+```text
+CHECKPOINT <absolute_checkpoint_tick> <prefix_actions_path>
+```
+
+The first child deterministically replays that action prefix and emits another
+`READY <checkpoint_tick>`. `RUN` and `RUN_FINAL` now fork from the replayed
+state. `QUIT` leaves the nested checkpoint, emits `CHECKPOINT_DONE <pid>
+<status>`, and restores the stage-entry server; a second `QUIT` stops it. The
+prefix must reach the requested tick without HIT or input failure.
+
+This is a reset optimization, not a replacement game model or a serialized
+snapshot format. Later checkpoints are reconstructed by exact deterministic
+replay before being copied. On one loaded VPS, twenty stationary Stage 6
 episodes averaged 0.212 seconds through one forkserver versus 0.321 seconds as
 fresh processes (1.52x). The same forkserver produced two byte-identical
 600-tick children which also matched a fresh process byte for byte. The gain is
-therefore useful for many short counterfactual branches, but modest for long
-episodes. Keep child execution serial in a shared game directory; use separate
-working directories before running multiple parents that may reach score or
-replay persistence paths.
+therefore modest for long episodes. At a tick-600 replay checkpoint, eighteen
+60-tick constant-action branches took 0.289 seconds total versus 2.118 seconds
+for eighteen fresh prefix replays (7.32x); every terminal observation matched
+its fresh-process counterpart byte for byte. This is the intended workload.
+Keep child execution serial in a shared game directory; use separate working
+directories before running multiple parents that may reach score or replay
+persistence paths.
 
 This still needs the original Japanese TH06 data archives. Those proprietary
 files are not part of this repository and must never be committed.

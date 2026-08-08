@@ -46,7 +46,7 @@ void PrintUsage(const char *program)
                  "Usage: %s [--headless] [--max-ticks N] [--seed N] "
                  "[--practice-stage 1..6] [--difficulty 0..3] [--character 0..1] "
                  "[--shot-type 0..1] [--actions PATH] [--trace PATH] [--step] [--auto-shoot] "
-                 "[--continue-after-hit] [--forkserver]\n",
+                 "[--trace-final-only] [--continue-after-hit] [--forkserver]\n",
                  program);
 }
 
@@ -186,6 +186,10 @@ bool HeadlessRuntime::ParseArguments(int argc, char *argv[])
         {
             this->forkserverMode = true;
         }
+        else if (std::strcmp(argv[i], "--trace-final-only") == 0)
+        {
+            this->traceFinalOnly = true;
+        }
         else if (std::strcmp(argv[i], "--continue-after-hit") == 0)
         {
             this->continueAfterHit = true;
@@ -206,7 +210,7 @@ bool HeadlessRuntime::ParseArguments(int argc, char *argv[])
     if (!this->enabled &&
         (this->maxTicks != 0 || this->seedProvided || this->practiceStage != 0 || this->actionsPath != NULL ||
          this->tracePath != NULL || this->autoShoot || this->stepMode || this->forkserverMode ||
-         this->continueAfterHit))
+         this->traceFinalOnly || this->continueAfterHit))
     {
         std::fprintf(stderr, "headless-only runtime options require --headless\n");
         return false;
@@ -226,9 +230,14 @@ bool HeadlessRuntime::ParseArguments(int argc, char *argv[])
         std::fprintf(stderr, "--step cannot be combined with --actions or --trace\n");
         return false;
     }
+    if (this->traceFinalOnly && this->tracePath == NULL)
+    {
+        std::fprintf(stderr, "--trace-final-only requires --trace\n");
+        return false;
+    }
     if (this->forkserverMode &&
         (this->practiceStage == 0 || !this->seedProvided || this->maxTicks != 0 || this->stepMode ||
-         this->actionsPath != NULL || this->tracePath != NULL || this->continueAfterHit))
+         this->actionsPath != NULL || this->tracePath != NULL || this->traceFinalOnly || this->continueAfterHit))
     {
         std::fprintf(stderr,
                      "--forkserver requires fixed-seed Practice mode and cannot combine with "
@@ -340,7 +349,7 @@ u16 HeadlessRuntime::NextInput()
     {
         return 0;
     }
-    if (this->forkserverMode && !this->forkserverChild)
+    if (this->forkserverMode && !this->forkserverChild && this->ticks >= this->forkserverCheckpointTick)
     {
         if (!this->EnterForkserverChild())
         {
@@ -424,8 +433,8 @@ bool HeadlessRuntime::EnterForkserverChild()
         }
         char command[16];
         unsigned long long terminalTick;
-        char actions[1536];
-        char trace[1536];
+        char actions[1536] = {};
+        char trace[1536] = {};
         char extra;
         if (std::sscanf(line, "%15s", command) != 1)
         {
@@ -438,10 +447,18 @@ bool HeadlessRuntime::EnterForkserverChild()
             std::fflush(NULL);
             std::_Exit(0);
         }
-        if (std::sscanf(line, "%15s %llu %1535s %1535s %c", command, &terminalTick, actions, trace, &extra) != 4 ||
-            std::strcmp(command, "RUN") != 0 || terminalTick <= this->ticks)
+        const bool checkpointCommand = std::strcmp(command, "CHECKPOINT") == 0;
+        const bool runCommand = std::strcmp(command, "RUN") == 0;
+        const bool finalOnlyCommand = std::strcmp(command, "RUN_FINAL") == 0;
+        const int parsed = checkpointCommand
+                               ? std::sscanf(line, "%15s %llu %1535s %c", command, &terminalTick, actions, &extra)
+                               : std::sscanf(line, "%15s %llu %1535s %1535s %c", command, &terminalTick, actions,
+                                             trace, &extra);
+        if ((!checkpointCommand && !runCommand && !finalOnlyCommand) ||
+            parsed != (checkpointCommand ? 3 : 4) || terminalTick <= this->ticks)
         {
-            std::fprintf(stdout, "ERROR expected-RUN-terminal_tick-actions-trace\n");
+            std::fprintf(stdout,
+                         "ERROR expected-RUN-or-RUN_FINAL-tick-actions-trace-or-CHECKPOINT-tick-actions\n");
             std::fflush(stdout);
             continue;
         }
@@ -455,14 +472,34 @@ bool HeadlessRuntime::EnterForkserverChild()
         }
         if (child == 0)
         {
-            this->forkserverChild = true;
-            this->maxTicks = terminalTick;
+            this->CloseIo();
             this->actionRepeatsRemaining = 0;
             this->repeatedAction = 0;
             this->inputError = false;
             this->actionsFile = std::fopen(actions, "r");
-            this->traceFile = std::fopen(trace, "w");
             this->ownsActionsFile = this->actionsFile != NULL;
+            if (checkpointCommand)
+            {
+                this->forkserverChild = false;
+                this->forkserverCheckpointTick = terminalTick;
+                this->maxTicks = 0;
+                this->traceFinalOnly = false;
+                if (this->actionsFile == NULL)
+                {
+                    std::perror(actions);
+                    this->CloseIo();
+                    std::_Exit(125);
+                }
+                // Continue the already-entered input callback. At the target
+                // tick, NextInput enters this same server loop on the exact
+                // replayed physical state.
+                return true;
+            }
+
+            this->forkserverChild = true;
+            this->maxTicks = terminalTick;
+            this->traceFinalOnly = finalOnlyCommand;
+            this->traceFile = std::fopen(trace, "w");
             this->ownsTraceFile = this->traceFile != NULL;
             if (this->actionsFile == NULL || this->traceFile == NULL)
             {
@@ -488,17 +525,20 @@ bool HeadlessRuntime::EnterForkserverChild()
         }
         else if (WIFEXITED(status))
         {
-            std::fprintf(stdout, "DONE %d %d\n", (int)child, WEXITSTATUS(status));
+            std::fprintf(stdout, "%s %d %d\n", checkpointCommand ? "CHECKPOINT_DONE" : "DONE", (int)child,
+                         WEXITSTATUS(status));
         }
         else if (WIFSIGNALED(status))
         {
             // Keep the completion protocol machine-readable.  128+signal is
             // the conventional shell representation of a signalled child.
-            std::fprintf(stdout, "DONE %d %d\n", (int)child, 128 + WTERMSIG(status));
+            std::fprintf(stdout, "%s %d %d\n", checkpointCommand ? "CHECKPOINT_DONE" : "DONE", (int)child,
+                         128 + WTERMSIG(status));
         }
         else
         {
-            std::fprintf(stdout, "DONE %d unknown-status\n", (int)child);
+            std::fprintf(stdout, "%s %d unknown-status\n", checkpointCommand ? "CHECKPOINT_DONE" : "DONE",
+                         (int)child);
         }
         std::fflush(stdout);
     }
@@ -516,7 +556,45 @@ void HeadlessRuntime::WriteState(const char *terminalReason)
     {
         this->inputReady = true;
     }
-    if (this->traceFile == NULL)
+    if (!this->laserHistoryInitialized || this->laserHistoryTick != this->ticks)
+    {
+        // Laser angular velocity is observation history, not render state.
+        // Preserve it while replaying an untraced checkpoint prefix and while
+        // suppressing intermediate JSON for a terminal-only branch. Cache the
+        // result so a fork child can emit the checkpoint without advancing the
+        // same observation history twice.
+        bool currentLaserActive[64] = {};
+        for (u32 laserIndex = 0;
+             laserIndex < sizeof(g_BulletManager.lasers) / sizeof(g_BulletManager.lasers[0]);
+             laserIndex++)
+        {
+            const Laser &laser = g_BulletManager.lasers[laserIndex];
+            if (!laser.inUse)
+            {
+                continue;
+            }
+            currentLaserActive[laserIndex] = true;
+            this->observedLaserAngleTracked[laserIndex] =
+                this->previousLaserActive[laserIndex] && laser.timer.current > 0;
+            this->observedLaserAngularVelocities[laserIndex] =
+                this->observedLaserAngleTracked[laserIndex]
+                    ? std::remainder(laser.angle - this->previousLaserAngles[laserIndex], 6.28318530717958647692f)
+                    : 0.0f;
+            this->previousLaserAngles[laserIndex] = laser.angle;
+        }
+        for (u32 laserIndex = 0; laserIndex < 64; laserIndex++)
+        {
+            this->previousLaserActive[laserIndex] = currentLaserActive[laserIndex];
+            if (!currentLaserActive[laserIndex])
+            {
+                this->observedLaserAngleTracked[laserIndex] = false;
+                this->observedLaserAngularVelocities[laserIndex] = 0.0f;
+            }
+        }
+        this->laserHistoryTick = this->ticks;
+        this->laserHistoryInitialized = true;
+    }
+    if (this->traceFile == NULL || (this->traceFinalOnly && terminalReason == NULL))
     {
         return;
     }
@@ -574,7 +652,6 @@ void HeadlessRuntime::WriteState(const char *terminalReason)
     }
     std::fprintf(this->traceFile, "],\"lasers\":[");
     first = true;
-    bool currentLaserActive[64] = {};
     for (u32 laserIndex = 0;
          laserIndex < sizeof(g_BulletManager.lasers) / sizeof(g_BulletManager.lasers[0]);
          laserIndex++)
@@ -584,13 +661,8 @@ void HeadlessRuntime::WriteState(const char *terminalReason)
         {
             continue;
         }
-        currentLaserActive[laserIndex] = true;
-        const bool angleTracked = this->previousLaserActive[laserIndex] && laser.timer.current > 0;
-        const f32 angularVelocity = angleTracked
-                                        ? std::remainder(
-                                              laser.angle - this->previousLaserAngles[laserIndex],
-                                              6.28318530717958647692f)
-                                        : 0.0f;
+        const bool angleTracked = this->observedLaserAngleTracked[laserIndex];
+        const f32 angularVelocity = this->observedLaserAngularVelocities[laserIndex];
         std::fprintf(this->traceFile,
                      "%s{\"slot\":%u,\"x\":%.9g,\"y\":%.9g,\"angle\":%.9g,\"start\":%.9g,"
                      "\"end\":%.9g,\"start_length\":%.9g,\"width\":%.9g,\"speed\":%.9g,"
@@ -603,12 +675,7 @@ void HeadlessRuntime::WriteState(const char *terminalReason)
                      laser.grazeDelay, laser.duration, laser.endTime, laser.grazeInterval,
                      laser.timer.current, laser.flags, laser.state, angularVelocity,
                      angleTracked ? "true" : "false");
-        this->previousLaserAngles[laserIndex] = laser.angle;
         first = false;
-    }
-    for (u32 laserIndex = 0; laserIndex < 64; laserIndex++)
-    {
-        this->previousLaserActive[laserIndex] = currentLaserActive[laserIndex];
     }
     std::fprintf(this->traceFile, "],\"enemies\":[");
     first = true;
