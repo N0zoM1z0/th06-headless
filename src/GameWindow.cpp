@@ -1,6 +1,7 @@
 #include "GameWindow.hpp"
 #include "AnmManager.hpp"
 #include "GameErrorContext.hpp"
+#include "HeadlessRuntime.hpp"
 #include "ScreenEffect.hpp"
 #include "SoundPlayer.hpp"
 #include "Stage.hpp"
@@ -38,6 +39,24 @@ RenderResult GameWindow::Render()
     ZunViewport viewport;
     f64 delta;
     u32 curtime;
+
+    if (g_HeadlessRuntime.enabled)
+    {
+        res = g_Chain.RunCalcChain();
+        if (res == 0)
+        {
+            return RENDER_RESULT_EXIT_SUCCESS;
+        }
+        if (res == -1)
+        {
+            return RENDER_RESULT_EXIT_ERROR;
+        }
+        if (g_HeadlessRuntime.AdvanceTick())
+        {
+            return RENDER_RESULT_EXIT_SUCCESS;
+        }
+        return RENDER_RESULT_KEEP_RUNNING;
+    }
 
     if (this->lastActiveAppValue == 0)
     {
@@ -169,6 +188,10 @@ RenderResult GameWindow::Render()
 
 void GameWindow::Present()
 {
+    if (g_HeadlessRuntime.enabled)
+    {
+        return;
+    }
     // In D3D, this was done after the present call, but SDL makes no guarantees
     // about the color buffer state immediately after a swap, so it has to be moved to be before it
     g_AnmManager->TakeScreenshotIfRequested();
@@ -185,6 +208,14 @@ void GameWindow::Present()
 void GameWindow::CreateGameWindow()
 {
     SDL_Init(SDL_INIT_GAMECONTROLLER);
+
+    if (g_HeadlessRuntime.enabled)
+    {
+        g_GfxBackend = Software::Init();
+        utils::DebugPrint2("Using software renderer shell for headless logic mode");
+        g_GameWindow.lastActiveAppValue = 1;
+        return;
+    }
 
     for (u32 i = 0; i < ARRAY_SIZE(s_RenderBackends); i++)
     {

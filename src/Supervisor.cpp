@@ -8,6 +8,7 @@
 #include "GameErrorContext.hpp"
 #include "GameManager.hpp"
 #include "GameWindow.hpp"
+#include "HeadlessRuntime.hpp"
 #include "MainMenu.hpp"
 #include "MusicRoom.hpp"
 #include "ReplayManager.hpp"
@@ -315,7 +316,10 @@ ZunResult Supervisor::AddedCallback(Supervisor *s)
     //    if (g_Supervisor.d3dDevice->Present(0, 0, 0, 0) < 0)
     //        g_Supervisor.d3dDevice->Reset(&g_Supervisor.presentParameters);
 
-    g_GfxBackend->SwapBuffers();
+    if (!g_HeadlessRuntime.enabled)
+    {
+        g_GfxBackend->SwapBuffers();
+    }
 
     //
     g_AnmManager->CopySurfaceToBackBuffer(0, 0, 0, 0, 0);
@@ -323,7 +327,10 @@ ZunResult Supervisor::AddedCallback(Supervisor *s)
     //        g_Supervisor.d3dDevice->Reset(&g_Supervisor.presentParameters);
     //
 
-    g_GfxBackend->SwapBuffers();
+    if (!g_HeadlessRuntime.enabled)
+    {
+        g_GfxBackend->SwapBuffers();
+    }
 
     g_AnmManager->ReleaseSurface(0);
 
@@ -333,7 +340,7 @@ ZunResult Supervisor::AddedCallback(Supervisor *s)
     s->midiOutput = new MidiOutput();
 
     // Replacing a seeding method that used win32 timeGetTime
-    g_Rng.Initialize((u16)std::time(NULL));
+    g_Rng.Initialize(g_HeadlessRuntime.seedProvided ? g_HeadlessRuntime.seed : (u16)std::time(NULL));
 
     g_SoundPlayer.InitSoundBuffers();
     if (g_AnmManager->LoadAnm(ANM_FILE_TEXT, "data/text.anm", ANM_OFFSET_TEXT) != 0)
@@ -762,7 +769,8 @@ ZunResult Supervisor::LoadConfig(const char *path)
     {
         g_GameErrorContext.Log(TH_ERR_DO_NOT_USE_DIRECTINPUT);
     }
-    if (FileSystem::WriteDataToFile(path, &g_Supervisor.cfg, sizeof(GameConfiguration)) != 0)
+    if (!g_HeadlessRuntime.enabled &&
+        FileSystem::WriteDataToFile(path, &g_Supervisor.cfg, sizeof(GameConfiguration)) != 0)
     {
         g_GameErrorContext.Fatal(TH_ERR_FILE_CANNOT_BE_EXPORTED, path);
         g_GameErrorContext.Fatal(TH_ERR_FOLDER_HAS_WRITE_PROTECT_OR_DISK_FULL);

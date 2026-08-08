@@ -7,6 +7,7 @@
 #include "FileSystem.hpp"
 #include "GameErrorContext.hpp"
 #include "GameWindow.hpp"
+#include "HeadlessRuntime.hpp"
 #include "SoundPlayer.hpp"
 #include "Stage.hpp"
 #include "Supervisor.hpp"
@@ -16,8 +17,12 @@
 
 int main(int argc, char *argv[])
 {
-    (void)argc;
-    (void)argv;
+    if (!g_HeadlessRuntime.ParseArguments(argc, argv))
+    {
+        return 2;
+    }
+    g_HeadlessRuntime.ConfigureEnvironment();
+    const bool headlessAtLaunch = g_HeadlessRuntime.enabled;
 
     i32 renderResult = 0;
     //    MSG msg;
@@ -36,6 +41,12 @@ int main(int argc, char *argv[])
     {
         g_GameErrorContext.Flush();
         return -1;
+    }
+    if (g_HeadlessRuntime.enabled)
+    {
+        g_Supervisor.cfg.musicMode = OFF;
+        g_Supervisor.cfg.playSounds = 0;
+        g_Supervisor.cfg.frameskipConfig = 0;
     }
 
     //    if (GameWindow::InitD3dInterface())
@@ -152,7 +163,12 @@ stop:
         goto restart;
     }
 
-    FileSystem::WriteDataToFile(TH_CONFIG_FILE, &g_Supervisor.cfg, sizeof(g_Supervisor.cfg));
+    std::fprintf(stderr, "TH06 runtime complete (headless=%d, ticks=%llu)\n", headlessAtLaunch,
+                 (unsigned long long)g_HeadlessRuntime.ticks);
+    if (!headlessAtLaunch)
+    {
+        FileSystem::WriteDataToFile(TH_CONFIG_FILE, &g_Supervisor.cfg, sizeof(g_Supervisor.cfg));
+    }
     //    SystemParametersInfo(SPI_SETSCREENSAVEACTIVE, g_GameWindow.screenSaveActive, NULL, SPIF_SENDCHANGE);
     //    SystemParametersInfo(SPI_SETLOWPOWERACTIVE, g_GameWindow.lowPowerActive, NULL, SPIF_SENDCHANGE);
     //    SystemParametersInfo(SPI_SETPOWEROFFACTIVE, g_GameWindow.powerOffActive, NULL, SPIF_SENDCHANGE);

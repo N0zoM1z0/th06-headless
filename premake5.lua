@@ -50,6 +50,7 @@ project "th06"
     "src/GameErrorContext.cpp",
     "src/GameManager.cpp",
     "src/GameWindow.cpp",
+    "src/HeadlessRuntime.cpp",
     "src/Gui.cpp",
     "src/ItemManager.cpp",
     "src/main.cpp",
