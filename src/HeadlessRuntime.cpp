@@ -39,7 +39,8 @@ void PrintUsage(const char *program)
     std::fprintf(stderr,
                  "Usage: %s [--headless] [--max-ticks N] [--seed N] "
                  "[--practice-stage 1..6] [--difficulty 0..3] [--character 0..1] "
-                 "[--shot-type 0..1] [--actions PATH] [--trace PATH] [--step] [--auto-shoot]\n",
+                 "[--shot-type 0..1] [--actions PATH] [--trace PATH] [--step] [--auto-shoot] "
+                 "[--continue-after-hit]\n",
                  program);
 }
 
@@ -175,6 +176,10 @@ bool HeadlessRuntime::ParseArguments(int argc, char *argv[])
         {
             this->stepMode = true;
         }
+        else if (std::strcmp(argv[i], "--continue-after-hit") == 0)
+        {
+            this->continueAfterHit = true;
+        }
         else if (std::strcmp(argv[i], "--help") == 0)
         {
             PrintUsage(argv[0]);
@@ -190,7 +195,7 @@ bool HeadlessRuntime::ParseArguments(int argc, char *argv[])
 
     if (!this->enabled &&
         (this->maxTicks != 0 || this->seedProvided || this->practiceStage != 0 || this->actionsPath != NULL ||
-         this->tracePath != NULL || this->autoShoot || this->stepMode))
+         this->tracePath != NULL || this->autoShoot || this->stepMode || this->continueAfterHit))
     {
         std::fprintf(stderr, "headless-only runtime options require --headless\n");
         return false;
@@ -367,7 +372,12 @@ u16 HeadlessRuntime::NextInput()
     return result;
 }
 
-void HeadlessRuntime::WriteState()
+bool HeadlessRuntime::ShouldStopForHit() const
+{
+    return this->inputReady && !this->continueAfterHit && g_Player.playerState == PLAYER_STATE_DEAD;
+}
+
+void HeadlessRuntime::WriteState(const char *terminalReason)
 {
     if (this->practiceStage != 0 && g_GameManager.currentStage == this->practiceStage)
     {
@@ -378,11 +388,15 @@ void HeadlessRuntime::WriteState()
         return;
     }
     std::fprintf(this->traceFile,
-                 "{\"tick\":%llu,\"supervisor_state\":%d,\"stage\":%d,\"game_frame\":%u,"
+                 "{\"tick\":%llu,\"terminal_reason\":%s,"
+                 "\"scope\":{\"difficulty\":%d,\"character\":%d,\"shot_type\":%d,\"stage\":%d},"
+                 "\"initial_seed\":%u,\"supervisor_state\":%d,\"stage\":%d,\"game_frame\":%u,"
                  "\"rng_seed\":%u,\"rng_generation\":%u,\"input\":%u,"
                  "\"player\":{\"x\":%.9g,\"y\":%.9g,\"state\":%d},"
                  "\"lives\":%d,\"bombs\":%d,\"score\":%u,\"bullets\":[",
-                 (unsigned long long)this->ticks, g_Supervisor.curState, g_GameManager.currentStage,
+                 (unsigned long long)this->ticks, terminalReason == NULL ? "null" : terminalReason,
+                 this->difficulty, this->character, this->shotType, this->practiceStage, this->actualSeed,
+                 g_Supervisor.curState, g_GameManager.currentStage,
                  g_GameManager.gameFrames, g_Rng.seed, g_Rng.generationCount, g_CurFrameInput,
                  g_Player.positionCenter.x, g_Player.positionCenter.y, g_Player.playerState,
                  g_GameManager.livesRemaining, g_GameManager.bombsRemaining, g_GameManager.score);

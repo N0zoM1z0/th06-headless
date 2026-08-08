@@ -155,7 +155,7 @@ stop:
         delete g_GfxBackend;
     SDL_Quit();
 
-    if (renderResult == 2)
+    if (renderResult == RENDER_RESULT_EXIT_ERROR && !headlessAtLaunch)
     {
         g_GameErrorContext.ResetContext();
 
@@ -181,5 +181,5 @@ stop:
 
     SDL_ShowCursor(SDL_ENABLE);
     g_GameErrorContext.Flush();
-    return 0;
+    return headlessAtLaunch && renderResult == RENDER_RESULT_EXIT_ERROR ? 1 : 0;
 }

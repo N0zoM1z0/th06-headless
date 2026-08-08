@@ -53,6 +53,10 @@ ChainCallbackResult Supervisor::OnUpdate(Supervisor *s)
     //    }
     g_LastFrameInput = g_CurFrameInput;
     g_CurFrameInput = Controller::GetInput();
+    if (g_HeadlessRuntime.enabled && g_HeadlessRuntime.inputError)
+    {
+        return CHAIN_CALLBACK_RESULT_EXIT_GAME_ERROR;
+    }
     g_IsEigthFrameOfHeldInput = 0;
     if (g_LastFrameInput == g_CurFrameInput)
     {
@@ -340,7 +344,9 @@ ZunResult Supervisor::AddedCallback(Supervisor *s)
     s->midiOutput = new MidiOutput();
 
     // Replacing a seeding method that used win32 timeGetTime
-    g_Rng.Initialize(g_HeadlessRuntime.seedProvided ? g_HeadlessRuntime.seed : (u16)std::time(NULL));
+    g_HeadlessRuntime.actualSeed =
+        g_HeadlessRuntime.seedProvided ? g_HeadlessRuntime.seed : (u16)std::time(NULL);
+    g_Rng.Initialize(g_HeadlessRuntime.actualSeed);
 
     g_SoundPlayer.InitSoundBuffers();
     if (g_AnmManager->LoadAnm(ANM_FILE_TEXT, "data/text.anm", ANM_OFFSET_TEXT) != 0)

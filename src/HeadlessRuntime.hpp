@@ -9,6 +9,7 @@ struct HeadlessRuntime
     bool enabled = false;
     bool seedProvided = false;
     u16 seed = 0;
+    u16 actualSeed = 0;
     u64 maxTicks = 0;
     u64 ticks = 0;
     i32 practiceStage = 0;
@@ -17,6 +18,7 @@ struct HeadlessRuntime
     i32 shotType = 0;
     bool autoShoot = false;
     bool stepMode = false;
+    bool continueAfterHit = false;
     const char *actionsPath = NULL;
     const char *tracePath = NULL;
     FILE *actionsFile = NULL;
@@ -34,7 +36,8 @@ struct HeadlessRuntime
     void CloseIo();
     void ConfigureDirectPractice();
     u16 NextInput();
-    void WriteState();
+    void WriteState(const char *terminalReason);
+    bool ShouldStopForHit() const;
     bool AdvanceTick();
 };
 

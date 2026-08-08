@@ -42,18 +42,41 @@ RenderResult GameWindow::Render()
 
     if (g_HeadlessRuntime.enabled)
     {
+        g_Supervisor.framerateMultiplier = 1.0f;
+        g_Supervisor.effectiveFramerateMultiplier = 1.0f;
         res = g_Chain.RunCalcChain();
-        if (res == 0)
+        bool reachedLimit = g_HeadlessRuntime.AdvanceTick();
+        const char *terminalReason = NULL;
+        if (g_HeadlessRuntime.inputError)
+        {
+            terminalReason = "\"input-error\"";
+        }
+        else if (g_HeadlessRuntime.ShouldStopForHit())
+        {
+            terminalReason = "\"physical-hit\"";
+        }
+        else if (res == 0)
+        {
+            terminalReason = "\"chain-exit-success\"";
+        }
+        else if (res == -1)
+        {
+            terminalReason = "\"chain-exit-error\"";
+        }
+        else if (reachedLimit)
+        {
+            terminalReason = "\"tick-limit\"";
+        }
+        g_HeadlessRuntime.WriteState(terminalReason);
+        if (g_HeadlessRuntime.inputError)
+        {
+            return RENDER_RESULT_EXIT_ERROR;
+        }
+        if (g_HeadlessRuntime.ShouldStopForHit() || res == 0)
         {
             return RENDER_RESULT_EXIT_SUCCESS;
         }
         if (res == -1)
-        {
-            return RENDER_RESULT_EXIT_ERROR;
-        }
-        bool reachedLimit = g_HeadlessRuntime.AdvanceTick();
-        g_HeadlessRuntime.WriteState();
-        if (g_HeadlessRuntime.inputError)
         {
             return RENDER_RESULT_EXIT_ERROR;
         }

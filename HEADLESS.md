@@ -25,6 +25,10 @@ unknown, forbidden, or exhausted action streams fail closed. `--auto-shoot`
 adds Shoot without changing the movement action. `--trace` writes one JSON
 record per logic tick with player state, RNG state, bullets, lasers, and enemies.
 
+The default episode stops on the first physical HIT and emits
+`"terminal_reason":"physical-hit"`. `--continue-after-hit` is an explicit
+simulation-only override for studies that need the shipped respawn behavior.
+
 For an online learner, replace `--actions ... --trace ...` with `--step`.
 The process emits the initial JSON observation on stdout, accepts one action
 line on stdin, advances one logic tick, emits the next observation, and repeats.
