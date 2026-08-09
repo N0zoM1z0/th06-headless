@@ -136,6 +136,31 @@ persistence paths.
 This still needs the original Japanese TH06 data archives. Those proprietary
 files are not part of this repository and must never be committed.
 
+## Win32/Wine validation build
+
+The headless protocol is also compiled as a 32-bit Windows PE using MinGW. A
+staged SDL prefix is explicit so the build cannot accidentally link the Linux
+host libraries:
+
+```sh
+export TH06_MINGW_SDL_PREFIX=/path/to/i686-w64-mingw32
+export PREMAKE_BIN=/path/to/premake5
+TH06_BUILD_JOBS=4 ./scripts/build-mingw-headless.sh
+```
+
+Place the matching SDL2, SDL2_image, SDL2_ttf, libgcc, libstdc++, and winpthreads
+runtime DLLs beside `th06.exe`, then use ordinary Wine pipes without a PTY. Wine
+may write loader diagnostics before the first JSON record; a client must enable
+that accommodation explicitly and retain the skipped text as diagnostics. The
+native Linux protocol itself remains strict.
+
+Win32/Wine is useful because its 32-bit arithmetic is closer to the shipped
+game's execution domain than a native Linux x86-64 build. It still does not
+prove retail equivalence: SDL, compiler, reconstructed source, Wine, and live
+capture/input delivery remain separate sources of difference. Treat paired
+action streams and terminal/HIT agreement as validation evidence, and report
+numeric drift rather than rounding it away.
+
 ## Evidence boundary
 
 The lockstep protocol is sufficient for an external RL environment wrapper,
@@ -143,8 +168,9 @@ and repeated Linux runs have produced byte-identical traces with original
 Japanese data. That establishes deterministic Linux execution, not equivalence
 to the shipped executable.
 
-The next hard gate is replay/action-stream differential testing against a
-Windows exporter using the same data, scope, seed, and actions. Multi-process
-orchestration must also impose explicit CPU and memory limits. Until the
-differential gate passes, use this mode as an acceleration harness and keep the
-shipped Windows game as final physical-run evidence.
+The next hard gate is replay/action-stream differential testing against both
+the Win32/Wine build and a shipped-game Windows exporter using the same data,
+scope, seed, and actions. Multi-process orchestration must also impose explicit
+CPU and memory limits. Until those differential gates pass, use this mode as an
+acceleration harness and keep the shipped Windows game as final physical-run
+evidence.

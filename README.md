@@ -90,6 +90,30 @@ Windows, and macOS builds; see the
 [portable branch](https://github.com/GensokyoClub/th06/tree/portable) for its
 broader platform background.
 
+### Cross-build the Win32 headless runtime
+
+Linux can also cross-build the same source as a 32-bit Windows PE for execution
+under Wine. Install the POSIX-thread MinGW compiler, stage the official 32-bit
+SDL2, SDL2_image, and SDL2_ttf MinGW development archives into one prefix, and
+point the helper at it:
+
+```sh
+sudo apt install g++-mingw-w64-i686-posix
+export TH06_MINGW_SDL_PREFIX=/path/to/i686-w64-mingw32
+export PREMAKE_BIN=/path/to/premake5
+TH06_BUILD_JOBS=4 ./scripts/build-mingw-headless.sh
+```
+
+The prefix must have SDL headers under `include/SDL2` and 32-bit import
+libraries under `lib`. The resulting `th06.exe` still needs the matching SDL
+runtime DLLs and MinGW runtime DLLs beside it. Do not commit those binaries or
+any original game data.
+
+This build is a validation domain, not an equivalence declaration. Linux x86-64
+and Win32/Wine can follow the same control flow while accumulating small
+floating-point differences, so compare terminal outcomes, complete structure,
+and bounded numeric drift before using either domain as evidence for the other.
+
 ## Supply game data
 
 Put the built executable in an original Japanese TH06 game directory (or run it

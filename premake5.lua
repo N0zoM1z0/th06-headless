@@ -26,6 +26,12 @@ newoption {
    description = "Embeds resources using #embed rather than the premake script. Makes modifying and testing shaders less of a pain."
 }
 
+newoption {
+   trigger = "mingw-sdl-prefix",
+   value = "PATH",
+   description = "Use a staged 32-bit MinGW SDL2 prefix for Linux-to-Windows cross builds."
+}
+
 project "th06"
   language "C++"
   cppdialect "C++20"
@@ -169,10 +175,21 @@ project "th06"
   filter {}
 
   filter { "system:windows", "action:not vs*" }
-    local pc_cflags = os.outputof("pkg-config --cflags sdl2 SDL2_image SDL2_ttf") or ""
-    local pc_libs   = os.outputof("pkg-config --libs   sdl2 SDL2_image SDL2_ttf") or ""
-    if #pc_cflags > 0 then buildoptions { pc_cflags } end
-    if #pc_libs   > 0 then linkoptions  { pc_libs }   end
+    local mingw_sdl_prefix = _OPTIONS["mingw-sdl-prefix"]
+    if mingw_sdl_prefix then
+      architecture "x86"
+      externalincludedirs {
+        mingw_sdl_prefix .. "/include",
+        mingw_sdl_prefix .. "/include/SDL2"
+      }
+      libdirs { mingw_sdl_prefix .. "/lib" }
+      links { "mingw32", "SDL2main", "SDL2", "SDL2_image", "SDL2_ttf" }
+    else
+      local pc_cflags = os.outputof("pkg-config --cflags sdl2 SDL2_image SDL2_ttf") or ""
+      local pc_libs   = os.outputof("pkg-config --libs   sdl2 SDL2_image SDL2_ttf") or ""
+      if #pc_cflags > 0 then buildoptions { pc_cflags } end
+      if #pc_libs   > 0 then linkoptions  { pc_libs }   end
+    end
   filter {}
 
   filter "configurations:Debug"
