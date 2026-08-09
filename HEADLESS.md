@@ -32,6 +32,12 @@ feature construction; the runtime does not interpret them as movement rules.
 These fields expose reconstructed game state; they are not a claim that the
 shipped executable exposes the same observation to a live agent.
 
+Laser records distinguish `angle_tracked` history from source initialization.
+`angle_initialized` is true only at a laser timer initialization/reset where
+the authoritative `Laser` object has no intrinsic angular velocity and the
+observed derivative is therefore initialized to zero. Consumers must still
+fail closed on an untracked lethal laser when neither flag is present.
+
 The default episode stops on the first physical HIT and emits
 `"terminal_reason":"physical-hit"`. `--continue-after-hit` is an explicit
 simulation-only override for studies that need the shipped respawn behavior.

@@ -646,8 +646,14 @@ void HeadlessRuntime::WriteState(const char *terminalReason)
                 continue;
             }
             currentLaserActive[laserIndex] = true;
+            // Laser has no intrinsic angular-velocity field. Spawn and timer
+            // reset states source-initialize the observed derivative to zero;
+            // later observations use the measured angle delta. This explicit
+            // evidence lets consumers distinguish initialization from a
+            // genuinely missing history sample.
+            this->observedLaserAngleInitialized[laserIndex] = laser.timer.current <= 1;
             this->observedLaserAngleTracked[laserIndex] =
-                this->previousLaserActive[laserIndex] && laser.timer.current > 0;
+                this->previousLaserActive[laserIndex] && !this->observedLaserAngleInitialized[laserIndex];
             this->observedLaserAngularVelocities[laserIndex] =
                 this->observedLaserAngleTracked[laserIndex]
                     ? std::remainder(laser.angle - this->previousLaserAngles[laserIndex], 6.28318530717958647692f)
@@ -660,6 +666,7 @@ void HeadlessRuntime::WriteState(const char *terminalReason)
             if (!currentLaserActive[laserIndex])
             {
                 this->observedLaserAngleTracked[laserIndex] = false;
+                this->observedLaserAngleInitialized[laserIndex] = false;
                 this->observedLaserAngularVelocities[laserIndex] = 0.0f;
             }
         }
@@ -746,6 +753,7 @@ void HeadlessRuntime::WriteState(const char *terminalReason)
             continue;
         }
         const bool angleTracked = this->observedLaserAngleTracked[laserIndex];
+        const bool angleInitialized = this->observedLaserAngleInitialized[laserIndex];
         const f32 angularVelocity = this->observedLaserAngularVelocities[laserIndex];
         std::fprintf(this->traceFile,
                      "%s{\"slot\":%u,\"x\":%.9g,\"y\":%.9g,\"angle\":%.9g,\"start\":%.9g,"
@@ -753,12 +761,12 @@ void HeadlessRuntime::WriteState(const char *terminalReason)
                      "\"start_time\":%d,\"graze_delay\":%d,\"duration\":%d,"
                      "\"end_time\":%d,\"graze_interval\":%d,\"timer\":%d,"
                      "\"flags\":%u,\"state\":%u,\"angular_velocity\":%.9g,"
-                     "\"angle_tracked\":%s}",
+                     "\"angle_tracked\":%s,\"angle_initialized\":%s}",
                      first ? "" : ",", laserIndex, laser.pos.x, laser.pos.y, laser.angle, laser.startOffset,
                      laser.endOffset, laser.startLength, laser.width, laser.speed, laser.startTime,
                      laser.grazeDelay, laser.duration, laser.endTime, laser.grazeInterval,
                      laser.timer.current, laser.flags, laser.state, angularVelocity,
-                     angleTracked ? "true" : "false");
+                     angleTracked ? "true" : "false", angleInitialized ? "true" : "false");
         first = false;
     }
     std::fprintf(this->traceFile, "],\"enemies\":[");

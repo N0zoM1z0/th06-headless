@@ -37,6 +37,7 @@ struct HeadlessRuntime
     bool previousLaserActive[64] = {};
     f32 observedLaserAngularVelocities[64] = {};
     bool observedLaserAngleTracked[64] = {};
+    bool observedLaserAngleInitialized[64] = {};
     u64 laserHistoryTick = 0;
     bool laserHistoryInitialized = false;
 
