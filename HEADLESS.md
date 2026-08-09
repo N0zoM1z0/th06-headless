@@ -35,6 +35,13 @@ shipped executable exposes the same observation to a live agent.
 The default episode stops on the first physical HIT and emits
 `"terminal_reason":"physical-hit"`. `--continue-after-hit` is an explicit
 simulation-only override for studies that need the shipped respawn behavior.
+It reserves one virtual life before the Game Over check so every physical HIT
+remains counted but the same Practice stage can run to completion. This mode is
+not factual training data, and the reserve has no effect on a no-HIT route.
+Direct Practice also stops with `"terminal_reason":"stage-clear-success"`
+when the authoritative message interpreter executes `STAGERESULTS`. This is a
+combat-completion signal, not a menu automation or a handwritten stage rule;
+HIT and Bomb totals remain separate outcome fields for NMNB evaluation.
 
 For an online learner, replace `--actions ... --trace ...` with `--step`.
 The process emits the initial JSON observation on stdout, accepts one action

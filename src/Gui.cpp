@@ -25,6 +25,11 @@ bool Gui::IsStageFinished() const
     return this->impl->loadingScreenSprite.activeSpriteIndex >= 0 && this->impl->loadingScreenSprite.flags.isStopped;
 }
 
+bool Gui::HasStageResults() const
+{
+    return this->impl != NULL && this->impl->finishedStage != 0;
+}
+
 void Gui::EndPlayerSpellcard() const
 {
     (this->impl->bombSpellcardName).pendingInterrupt = 1;

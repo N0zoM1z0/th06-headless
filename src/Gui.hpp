@@ -138,6 +138,7 @@ struct Gui
     void FreeMsgFile() const;
 
     bool IsStageFinished() const;
+    bool HasStageResults() const;
 
     void UpdateStageElements();
     bool HasCurrentMsgIdx() const;

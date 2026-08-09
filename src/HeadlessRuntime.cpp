@@ -4,6 +4,7 @@
 #include "Controller.hpp"
 #include "EnemyManager.hpp"
 #include "GameManager.hpp"
+#include "Gui.hpp"
 #include "Player.hpp"
 #include "Rng.hpp"
 #include "Supervisor.hpp"
@@ -11,6 +12,7 @@
 #include <SDL2/SDL.h>
 #include <cctype>
 #include <cerrno>
+#include <cstdint>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -26,6 +28,47 @@ HeadlessRuntime g_HeadlessRuntime;
 
 namespace
 {
+bool IsCoherentTimelineInstruction(const EclTimelineInstr *instruction)
+{
+    if (instruction == NULL || g_EclManager.eclFile == NULL)
+    {
+        return false;
+    }
+    const std::uintptr_t base = reinterpret_cast<std::uintptr_t>(g_EclManager.eclFile);
+    const std::uintptr_t address = reinterpret_cast<std::uintptr_t>(instruction);
+    const u32 start = g_EclManager.eclFile->timelineOffsets[0];
+    u32 end = std::numeric_limits<u32>::max();
+    for (u32 index = 1; index < 3; index++)
+    {
+        const u32 offset = g_EclManager.eclFile->timelineOffsets[index];
+        if (offset > start && offset < end)
+        {
+            end = offset;
+        }
+    }
+    for (i32 index = 0; index < g_EclManager.eclFile->subCount; index++)
+    {
+        const u32 offset = g_EclManager.eclFile->subOffsets[index];
+        if (offset > start && offset < end)
+        {
+            end = offset;
+        }
+    }
+    if (end == std::numeric_limits<u32>::max() || address < base)
+    {
+        return false;
+    }
+    const std::uintptr_t offset = address - base;
+    if (offset < start || offset + 8 > end)
+    {
+        return false;
+    }
+    const i32 size = instruction->size;
+    const i32 opcode = instruction->opCode;
+    return instruction->time >= 0 && opcode >= 0 && opcode <= 0xc && size >= 8 &&
+           size <= static_cast<i32>(sizeof(EclTimelineInstr)) && size % 4 == 0 && offset + size <= end;
+}
+
 bool ParseUnsigned(const char *name, const char *value, u64 maxValue, u64 *result)
 {
     char *end = NULL;
@@ -573,6 +616,12 @@ bool HeadlessRuntime::ShouldStopForHit() const
     return this->inputReady && !this->continueAfterHit && g_Player.playerState == PLAYER_STATE_DEAD;
 }
 
+bool HeadlessRuntime::ShouldStopForStageClear() const
+{
+    return this->inputReady && this->practiceStage != 0 && g_GameManager.isInPracticeMode &&
+           g_GameManager.currentStage == this->practiceStage && g_Gui.HasStageResults();
+}
+
 void HeadlessRuntime::WriteState(const char *terminalReason)
 {
     if (this->practiceStage != 0 && g_GameManager.currentStage == this->practiceStage)
@@ -641,7 +690,7 @@ void HeadlessRuntime::WriteState(const char *terminalReason)
                  g_GameManager.livesRemaining, g_GameManager.bombsRemaining, g_GameManager.score,
                  g_GameManager.currentPower, g_GameManager.rank, g_GameManager.deaths,
                  g_GameManager.bombsUsed, g_GameManager.grazeInStage, g_EnemyManager.timelineTime.current);
-    if (g_EnemyManager.timelineInstr == NULL || g_EnemyManager.timelineInstr->time < 0)
+    if (!IsCoherentTimelineInstruction(g_EnemyManager.timelineInstr))
     {
         std::fprintf(this->traceFile, "null");
     }

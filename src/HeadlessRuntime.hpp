@@ -48,6 +48,7 @@ struct HeadlessRuntime
     u16 NextInput();
     void WriteState(const char *terminalReason);
     bool ShouldStopForHit() const;
+    bool ShouldStopForStageClear() const;
     bool AdvanceTick();
     bool EnterForkserverChild();
 };

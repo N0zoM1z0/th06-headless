@@ -55,6 +55,10 @@ RenderResult GameWindow::Render()
         {
             terminalReason = "\"physical-hit\"";
         }
+        else if (g_HeadlessRuntime.ShouldStopForStageClear())
+        {
+            terminalReason = "\"stage-clear-success\"";
+        }
         else if (res == 0)
         {
             terminalReason = "\"chain-exit-success\"";
@@ -72,7 +76,7 @@ RenderResult GameWindow::Render()
         {
             return RENDER_RESULT_EXIT_ERROR;
         }
-        if (g_HeadlessRuntime.ShouldStopForHit() || res == 0)
+        if (g_HeadlessRuntime.ShouldStopForHit() || g_HeadlessRuntime.ShouldStopForStageClear() || res == 0)
         {
             return RENDER_RESULT_EXIT_SUCCESS;
         }

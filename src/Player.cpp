@@ -14,6 +14,7 @@
 #include "EnemyManager.hpp"
 #include "GameManager.hpp"
 #include "Gui.hpp"
+#include "HeadlessRuntime.hpp"
 #include "ItemManager.hpp"
 #include "Rng.hpp"
 #include "ScreenEffect.hpp"
@@ -186,6 +187,14 @@ ChainCallbackResult Player::OnUpdate(Player *p)
     }
     if (p->playerState == PLAYER_STATE_DEAD)
     {
+        // HIT-continuation is an explicit simulation-only benchmark mode.
+        // Keep one reserve life so the authoritative respawn path can finish
+        // the stage, while Player::Die still records every physical death.
+        if (g_HeadlessRuntime.enabled && g_HeadlessRuntime.continueAfterHit &&
+            g_GameManager.livesRemaining <= 0)
+        {
+            g_GameManager.livesRemaining = 1;
+        }
         if (p->respawnTimer != 0)
         {
             p->respawnTimer--;
