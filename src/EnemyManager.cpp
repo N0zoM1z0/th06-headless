@@ -6,6 +6,7 @@
 #include "EffectManager.hpp"
 #include "GameManager.hpp"
 #include "Gui.hpp"
+#include "HeadlessRuntime.hpp"
 #include "Player.hpp"
 #include "Rng.hpp"
 #include "utils.hpp"
@@ -521,6 +522,8 @@ ChainCallbackResult EnemyManager::OnUpdate(EnemyManager *mgr)
     ZunVec3 enemyHitbox;
     i32 enemyIdx;
     i32 damage;
+    i32 collision;
+    i32 deathsBefore;
     bool local_8;
 
     local_8 = false;
@@ -583,8 +586,16 @@ ChainCallbackResult EnemyManager::OnUpdate(EnemyManager *mgr)
             {
                 // There's something weird going on here, stack-wise.
                 enemyHitbox = curEnemy->HitboxDimensions(1.5f);
-                if (g_Player.CalcKillBoxCollision(&curEnemy->position, &enemyHitbox) == 1 && curEnemy->flags.unk6 &&
-                    !curEnemy->flags.isBoss)
+                deathsBefore = g_GameManager.deaths;
+                collision = g_Player.CalcKillBoxCollision(&curEnemy->position, &enemyHitbox);
+                if (g_GameManager.deaths > deathsBefore)
+                {
+                    g_HeadlessRuntime.RecordEnemyHit(
+                        static_cast<u32>(enemyIdx), curEnemy->position.x, curEnemy->position.y,
+                        enemyHitbox.x / 2.0f, enemyHitbox.y / 2.0f,
+                        curEnemy->currentContext.time.current, curEnemy->currentContext.subId);
+                }
+                if (collision == 1 && curEnemy->flags.unk6 && !curEnemy->flags.isBoss)
                 {
                     curEnemy->life -= 10;
                 }

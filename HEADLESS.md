@@ -32,6 +32,18 @@ feature construction; the runtime does not interpret them as movement rules.
 These fields expose reconstructed game state; they are not a claim that the
 shipped executable exposes the same observation to a live agent.
 
+Each observation also retains the complete successful bullet and laser births
+from the logic tick in `events`. This closes a lossless-trace gap for hazards
+which are born and despawn during one calc-chain pass and therefore do not
+exist in the end-of-tick object arrays. Birth events are offline metadata, not
+resident collision authority: the native gate continues to certify only the
+coherent physical hazards already present in its input snapshot, and no ECL
+instruction is interpreted in the hot path.
+On a physical HIT, `events.hit` also freezes the exact collision caller and
+geometry (`bullet`, `laser`, or `enemy`) before later same-tick cleanup can
+erase the responsible object. This is causal audit evidence only; it does not
+change collision or movement behavior.
+
 Laser records distinguish `angle_tracked` history from source initialization.
 `angle_initialized` is true only at a laser timer initialization/reset where
 the authoritative `Laser` object has no intrinsic angular velocity and the

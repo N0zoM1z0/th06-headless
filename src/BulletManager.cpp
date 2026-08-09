@@ -6,6 +6,7 @@
 #include "Enemy.hpp"
 #include "GameManager.hpp"
 #include "Gui.hpp"
+#include "HeadlessRuntime.hpp"
 #include "ItemManager.hpp"
 #include "Player.hpp"
 #include "Rng.hpp"
@@ -371,6 +372,8 @@ u32 BulletManager::SpawnSingleBullet(const EnemyBulletShooter *bulletProps, i32 
         bullet->dirChangeMaxTimes = bulletProps->exInts[0];
         bullet->dirChangeNumTimes = 0;
     }
+    g_HeadlessRuntime.RecordBulletBirth(
+        static_cast<u32>(bullet - &this->bullets[0]), *bullet);
     return 0;
 }
 
@@ -602,6 +605,7 @@ Laser *BulletManager::SpawnLaserPattern(const EnemyLaserShooter *bulletProps)
         {
             laser->state = 0;
         }
+        g_HeadlessRuntime.RecordLaserBirth(static_cast<u32>(idx), *laser);
         break;
     }
     return laser;
@@ -655,6 +659,7 @@ ChainCallbackResult BulletManager::OnUpdate(BulletManager *mgr)
     f32 bulletSpeed;
     i32 idx;
     i32 grazeState;
+    i32 deathsBefore;
 
     curBullet = &mgr->bullets[0];
 
@@ -922,7 +927,12 @@ ChainCallbackResult BulletManager::OnUpdate(BulletManager *mgr)
             else if (curBullet->isGrazed == 1)
             {
             bulletGrazed:
+                deathsBefore = g_GameManager.deaths;
                 grazeState = g_Player.CalcKillBoxCollision(&curBullet->pos, &curBullet->sprites.grazeSize);
+                if (g_GameManager.deaths > deathsBefore)
+                {
+                    g_HeadlessRuntime.RecordBulletHit(static_cast<u32>(idx), *curBullet);
+                }
                 if (grazeState != 0)
                 {
                     curBullet->state = 5;
@@ -1008,8 +1018,15 @@ ChainCallbackResult BulletManager::OnUpdate(BulletManager *mgr)
 
             if (curLaser->timer.current >= curLaser->grazeDelay)
             {
+                deathsBefore = g_GameManager.deaths;
                 g_Player.CalcLaserHitbox(&laserCenter, &laserSize, &curLaser->pos, curLaser->angle,
                                          curLaser->timer.AsFrames() % 12 == 0);
+                if (g_GameManager.deaths > deathsBefore)
+                {
+                    g_HeadlessRuntime.RecordLaserHit(static_cast<u32>(idx), *curLaser,
+                                                     laserCenter.x, laserCenter.y,
+                                                     laserSize.x / 2.0f, laserSize.y / 2.0f);
+                }
             }
 
             if (curLaser->timer.current < curLaser->startTime)
@@ -1020,8 +1037,15 @@ ChainCallbackResult BulletManager::OnUpdate(BulletManager *mgr)
             curLaser->timer.InitializeForPopup();
             curLaser->state++;
         case 1:
+            deathsBefore = g_GameManager.deaths;
             g_Player.CalcLaserHitbox(&laserCenter, &laserSize, &curLaser->pos, curLaser->angle,
                                      curLaser->timer.AsFrames() % 12 == 0);
+            if (g_GameManager.deaths > deathsBefore)
+            {
+                g_HeadlessRuntime.RecordLaserHit(static_cast<u32>(idx), *curLaser,
+                                                 laserCenter.x, laserCenter.y,
+                                                 laserSize.x / 2.0f, laserSize.y / 2.0f);
+            }
 
             if (curLaser->timer.current < curLaser->duration)
             {
@@ -1062,8 +1086,15 @@ ChainCallbackResult BulletManager::OnUpdate(BulletManager *mgr)
 
             if (curLaser->timer.current < curLaser->grazeInterval)
             {
+                deathsBefore = g_GameManager.deaths;
                 g_Player.CalcLaserHitbox(&laserCenter, &laserSize, &curLaser->pos, curLaser->angle,
                                          curLaser->timer.AsFrames() % 12 == 0);
+                if (g_GameManager.deaths > deathsBefore)
+                {
+                    g_HeadlessRuntime.RecordLaserHit(static_cast<u32>(idx), *curLaser,
+                                                     laserCenter.x, laserCenter.y,
+                                                     laserSize.x / 2.0f, laserSize.y / 2.0f);
+                }
             }
 
             if (curLaser->timer.current < curLaser->endTime)

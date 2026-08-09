@@ -622,6 +622,129 @@ bool HeadlessRuntime::ShouldStopForStageClear() const
            g_GameManager.currentStage == this->practiceStage && g_Gui.HasStageResults();
 }
 
+void HeadlessRuntime::BeginTick()
+{
+    this->bulletBirthCount = 0;
+    this->laserBirthCount = 0;
+    this->hitEvent = {};
+}
+
+void HeadlessRuntime::RecordBulletBirth(u32 slot, const Bullet &bullet)
+{
+    if (!this->enabled || this->bulletBirthCount >= 640)
+    {
+        return;
+    }
+    HeadlessBulletBirth &birth = this->bulletBirths[this->bulletBirthCount++];
+    birth.slot = slot;
+    birth.x = bullet.pos.x;
+    birth.y = bullet.pos.y;
+    birth.vx = bullet.velocity.x;
+    birth.vy = bullet.velocity.y;
+    birth.halfWidth = bullet.sprites.grazeSize.x / 2.0f;
+    birth.halfHeight = bullet.sprites.grazeSize.y / 2.0f;
+    birth.speed = bullet.speed;
+    birth.angle = bullet.angle;
+    birth.timer = bullet.timer.current;
+    birth.state = bullet.state;
+    birth.exFlags = bullet.exFlags;
+}
+
+void HeadlessRuntime::RecordLaserBirth(u32 slot, const Laser &laser)
+{
+    if (!this->enabled || this->laserBirthCount >= 64)
+    {
+        return;
+    }
+    HeadlessLaserBirth &birth = this->laserBirths[this->laserBirthCount++];
+    birth.slot = slot;
+    birth.x = laser.pos.x;
+    birth.y = laser.pos.y;
+    birth.angle = laser.angle;
+    birth.startOffset = laser.startOffset;
+    birth.endOffset = laser.endOffset;
+    birth.startLength = laser.startLength;
+    birth.width = laser.width;
+    birth.speed = laser.speed;
+    birth.startTime = laser.startTime;
+    birth.grazeDelay = laser.grazeDelay;
+    birth.duration = laser.duration;
+    birth.endTime = laser.endTime;
+    birth.grazeInterval = laser.grazeInterval;
+    birth.timer = laser.timer.current;
+    birth.flags = laser.flags;
+    birth.state = laser.state;
+}
+
+void HeadlessRuntime::RecordBulletHit(u32 slot, const Bullet &bullet)
+{
+    if (!this->enabled)
+    {
+        return;
+    }
+    this->hitEvent = {
+        true, 1, slot, bullet.pos.x, bullet.pos.y,
+        bullet.sprites.grazeSize.x / 2.0f, bullet.sprites.grazeSize.y / 2.0f,
+        bullet.pos.x, bullet.pos.y, bullet.angle, bullet.timer.current,
+        bullet.state, bullet.exFlags, -1, -1,
+    };
+}
+
+void HeadlessRuntime::RecordLaserHit(u32 slot, const Laser &laser, f32 centerX, f32 centerY,
+                                     f32 halfWidth, f32 halfHeight)
+{
+    if (!this->enabled)
+    {
+        return;
+    }
+    this->hitEvent = {
+        true, 2, slot, centerX, centerY, halfWidth, halfHeight,
+        laser.pos.x, laser.pos.y, laser.angle, laser.timer.current,
+        laser.state, laser.flags, -1, -1,
+    };
+}
+
+void HeadlessRuntime::RecordContactHitGeometry(f32 centerX, f32 centerY,
+                                                f32 halfWidth, f32 halfHeight)
+{
+    if (!this->enabled)
+    {
+        return;
+    }
+    this->hitEvent = {
+        true, 0, std::numeric_limits<u32>::max(), centerX, centerY,
+        halfWidth, halfHeight, centerX, centerY, 0.0f, 0, 0, 0, -1, -1,
+    };
+}
+
+void HeadlessRuntime::RecordLaserHitGeometry(f32 centerX, f32 centerY,
+                                              f32 halfWidth, f32 halfHeight,
+                                              f32 originX, f32 originY, f32 angle)
+{
+    if (!this->enabled)
+    {
+        return;
+    }
+    this->hitEvent = {
+        true, 2, std::numeric_limits<u32>::max(), centerX, centerY,
+        halfWidth, halfHeight, originX, originY, angle, 0, 0, 0, -1, -1,
+    };
+}
+
+void HeadlessRuntime::RecordEnemyHit(u32 slot, f32 centerX, f32 centerY,
+                                     f32 halfWidth, f32 halfHeight,
+                                     i32 eclTime, u16 eclSub)
+{
+    if (!this->enabled)
+    {
+        return;
+    }
+    this->hitEvent = {
+        true, 3, slot, centerX, centerY, halfWidth, halfHeight,
+        centerX, centerY, 0.0f, 0, 0, 0, eclTime, eclSub,
+    };
+}
+
 void HeadlessRuntime::WriteState(const char *terminalReason)
 {
     if (this->practiceStage != 0 && g_GameManager.currentStage == this->practiceStage)
@@ -706,6 +829,52 @@ void HeadlessRuntime::WriteState(const char *terminalReason)
         std::fprintf(this->traceFile, "{\"time\":%d,\"arg0\":%d,\"opcode\":%d,\"size\":%d}",
                      (i32)g_EnemyManager.timelineInstr->time, (i32)g_EnemyManager.timelineInstr->arg0,
                      (i32)g_EnemyManager.timelineInstr->opCode, (i32)g_EnemyManager.timelineInstr->size);
+    }
+    std::fprintf(this->traceFile, "},\"events\":{\"bullet_births\":[");
+    for (u32 index = 0; index < this->bulletBirthCount; index++)
+    {
+        const HeadlessBulletBirth &birth = this->bulletBirths[index];
+        std::fprintf(this->traceFile,
+                     "%s{\"slot\":%u,\"x\":%.9g,\"y\":%.9g,\"vx\":%.9g,\"vy\":%.9g,"
+                     "\"half_width\":%.9g,\"half_height\":%.9g,\"speed\":%.9g,\"angle\":%.9g,"
+                     "\"timer\":%d,\"state\":%u,\"ex_flags\":%u}",
+                     index == 0 ? "" : ",", birth.slot, birth.x, birth.y, birth.vx, birth.vy,
+                     birth.halfWidth, birth.halfHeight, birth.speed, birth.angle, birth.timer,
+                     birth.state, birth.exFlags);
+    }
+    std::fprintf(this->traceFile, "],\"laser_births\":[");
+    for (u32 index = 0; index < this->laserBirthCount; index++)
+    {
+        const HeadlessLaserBirth &birth = this->laserBirths[index];
+        std::fprintf(this->traceFile,
+                     "%s{\"slot\":%u,\"x\":%.9g,\"y\":%.9g,\"angle\":%.9g,"
+                     "\"start\":%.9g,\"end\":%.9g,\"start_length\":%.9g,\"width\":%.9g,"
+                     "\"speed\":%.9g,\"start_time\":%d,\"graze_delay\":%d,"
+                     "\"duration\":%d,\"end_time\":%d,\"graze_interval\":%d,"
+                     "\"timer\":%d,\"flags\":%u,\"state\":%u}",
+                     index == 0 ? "" : ",", birth.slot, birth.x, birth.y, birth.angle,
+                     birth.startOffset, birth.endOffset, birth.startLength, birth.width, birth.speed,
+                     birth.startTime, birth.grazeDelay, birth.duration, birth.endTime,
+                     birth.grazeInterval, birth.timer, birth.flags, birth.state);
+    }
+    std::fprintf(this->traceFile, "],\"hit\":");
+    if (!this->hitEvent.valid)
+    {
+        std::fprintf(this->traceFile, "null");
+    }
+    else
+    {
+        const HeadlessHitEvent &hit = this->hitEvent;
+        static const char *kindNames[] = {"contact", "bullet", "laser", "enemy"};
+        const char *kind = hit.kind < 4 ? kindNames[hit.kind] : "unknown";
+        std::fprintf(this->traceFile,
+                     "{\"kind\":\"%s\",\"slot\":%u,\"center_x\":%.9g,\"center_y\":%.9g,"
+                     "\"half_width\":%.9g,\"half_height\":%.9g,\"origin_x\":%.9g,"
+                     "\"origin_y\":%.9g,\"angle\":%.9g,\"timer\":%d,\"state\":%u,"
+                     "\"flags\":%u,\"ecl_time\":%d,\"ecl_sub\":%d}",
+                     kind, hit.slot, hit.centerX, hit.centerY,
+                     hit.halfWidth, hit.halfHeight, hit.originX, hit.originY, hit.angle,
+                     hit.timer, hit.state, hit.flags, hit.eclTime, hit.eclSub);
     }
     std::fprintf(this->traceFile, "},\"bullets\":[");
     bool first = true;

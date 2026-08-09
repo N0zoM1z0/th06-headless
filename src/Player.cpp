@@ -1293,6 +1293,8 @@ i32 Player::CalcKillBoxCollision(const ZunVec3 *bulletCenter, const ZunVec3 *bul
     }
     else
     {
+        g_HeadlessRuntime.RecordContactHitGeometry(
+            bulletCenter->x, bulletCenter->y, bulletSize->x / 2.0f, bulletSize->y / 2.0f);
         this->Die();
         return 1;
     }
@@ -1350,6 +1352,9 @@ LASER_COLLISION:
         return 0;
     }
 
+    g_HeadlessRuntime.RecordLaserHitGeometry(
+        laserCenter->x, laserCenter->y, laserSize->x / 2.0f, laserSize->y / 2.0f,
+        rotation->x, rotation->y, angle);
     this->Die();
     return 1;
 }

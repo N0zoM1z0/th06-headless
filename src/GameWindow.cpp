@@ -44,6 +44,7 @@ RenderResult GameWindow::Render()
     {
         g_Supervisor.framerateMultiplier = 1.0f;
         g_Supervisor.effectiveFramerateMultiplier = 1.0f;
+        g_HeadlessRuntime.BeginTick();
         res = g_Chain.RunCalcChain();
         bool reachedLimit = g_HeadlessRuntime.AdvanceTick();
         const char *terminalReason = NULL;
