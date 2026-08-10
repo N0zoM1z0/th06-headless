@@ -45,10 +45,11 @@ Frame-schema v5 diagnostics may additionally pass
 `--retail-dialogue-inputs PATH`. Each non-comment line is
 `<absolute-start-tick> <repeat-count> <input-mask>`; segments must be ordered,
 non-overlapping, and Bomb-free. On exactly those ticks the captured retail
-input replaces the generic dialogue approximation. Gaps still use the source
-GUI gate above. This is sampled delivery replay for platform/RNG localization,
-not a resident controller, a phase script, or proof that reconstructed source
-rendering is retail-equivalent.
+input replaces the generic dialogue approximation. The start is the runtime
+input-request tick, so that value is visible in the next emitted observation
+tick. Gaps still use the source GUI gate above. This is sampled delivery replay
+for platform/RNG localization, not a resident controller, a phase script, or
+proof that reconstructed source rendering is retail-equivalent.
 
 Each observation also retains the complete successful bullet and laser births
 from the logic tick in `events`. This closes a lossless-trace gap for hazards
