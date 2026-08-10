@@ -1165,10 +1165,23 @@ void HeadlessRuntime::WriteState(const char *terminalReason)
         }
         std::fprintf(this->traceFile,
                      "%s{\"slot\":%u,\"x\":%.9g,\"y\":%.9g,\"vx\":%.9g,\"vy\":%.9g,"
+                     "\"axis_vx\":%.9g,\"axis_vy\":%.9g,\"angle\":%.9g,"
+                     "\"angular_velocity\":%.9g,\"speed\":%.9g,\"acceleration\":%.9g,"
+                     "\"movement_mode\":%u,\"movement_ease\":%u,\"invert_x\":%s,"
+                     "\"move_interp_x\":%.9g,\"move_interp_y\":%.9g,"
+                     "\"move_start_x\":%.9g,\"move_start_y\":%.9g,"
+                     "\"move_timer\":%d,\"move_timer_float\":%.9g,"
+                     "\"move_start_time\":%d,"
                      "\"hitbox_width\":%.9g,\"hitbox_height\":%.9g,\"life\":%d,"
                      "\"boss\":%s,\"contact_active\":%s,\"ecl_sub\":%u,\"ecl_time\":%d}",
                      first ? "" : ",", enemyIndex, enemy.position.x, enemy.position.y,
                      enemy.flags.unk4 ? -enemy.axisSpeed.x : enemy.axisSpeed.x, enemy.axisSpeed.y,
+                     enemy.axisSpeed.x, enemy.axisSpeed.y, enemy.angle, enemy.angularVelocity,
+                     enemy.speed, enemy.acceleration, enemy.flags.unk1, enemy.flags.unk2,
+                     enemy.flags.unk4 ? "true" : "false", enemy.moveInterp.x, enemy.moveInterp.y,
+                     enemy.moveInterpStartPos.x, enemy.moveInterpStartPos.y,
+                     enemy.moveInterpTimer.current, enemy.moveInterpTimer.AsFramesFloat(),
+                     enemy.moveInterpStartTime,
                      enemy.hitboxDimensions.x / 1.5f, enemy.hitboxDimensions.y / 1.5f, enemy.life,
                      enemy.flags.isBoss ? "true" : "false",
                      (enemy.flags.unk8 && !enemy.flags.unk15 && enemy.flags.unk7 && enemy.flags.unk6)
