@@ -176,6 +176,13 @@ Stage, frame, boss, or message identity to select movement.
 corpus-observed dialogue gap; the source GUI still decides whether dialogue
 control is active at and after that delivery boundary.
 
+`--retail-dialogue-inputs PATH` optionally overrides the generic approximation
+on explicitly sampled retail ticks. The file uses ordered, non-overlapping
+`<absolute-start-tick> <repeat-count> <input-mask>` rows and rejects Bomb or
+unsupported bits. Unsampled ticks retain the source-GUI behavior, and exact
+input delivery does not establish rendering, numeric, RNG, or retail-source
+equivalence.
+
 By default, the process stops on the first physical HIT. The explicit
 `--continue-after-hit` option is intended only for simulation studies of the
 shipped respawn behavior.

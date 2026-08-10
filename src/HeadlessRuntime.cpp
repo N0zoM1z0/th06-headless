@@ -91,6 +91,7 @@ void PrintUsage(const char *program)
                  "[--shot-type 0..1] [--actions PATH] [--trace PATH] [--step] [--auto-shoot] "
                  "[--auto-shoot-after-tick N] [--retail-dialogue-control] "
                  "[--retail-dialogue-control-after-tick N] "
+                 "[--retail-dialogue-inputs PATH] "
                  "[--trace-final-only] [--continue-after-hit] [--forkserver]\n",
                  program);
 }
@@ -264,6 +265,15 @@ bool HeadlessRuntime::ParseArguments(int argc, char *argv[])
             this->retailDialogueControlAfterTick = parsed;
             this->retailDialogueControlAfterTickProvided = true;
         }
+        else if (std::strcmp(argv[i], "--retail-dialogue-inputs") == 0)
+        {
+            if (++i >= argc)
+            {
+                PrintUsage(argv[0]);
+                return false;
+            }
+            this->retailDialogueInputsPath = argv[i];
+        }
         else if (std::strcmp(argv[i], "--step") == 0)
         {
             this->stepMode = true;
@@ -330,6 +340,12 @@ bool HeadlessRuntime::ParseArguments(int argc, char *argv[])
     {
         std::fprintf(stderr,
                      "--retail-dialogue-control-after-tick requires --retail-dialogue-control\n");
+        return false;
+    }
+    if (this->retailDialogueInputsPath != NULL && !this->retailDialogueControl)
+    {
+        std::fprintf(stderr,
+                     "--retail-dialogue-inputs requires --retail-dialogue-control\n");
         return false;
     }
     if (this->stepMode && this->practiceStage == 0)
@@ -408,6 +424,77 @@ bool HeadlessRuntime::InitializeIo()
         }
         this->ownsTraceFile = true;
     }
+    if (!this->LoadRetailDialogueInputs())
+    {
+        CloseIo();
+        return false;
+    }
+    return true;
+}
+
+bool HeadlessRuntime::LoadRetailDialogueInputs()
+{
+    if (this->retailDialogueInputsPath == NULL)
+    {
+        return true;
+    }
+    FILE *input = std::fopen(this->retailDialogueInputsPath, "r");
+    if (input == NULL)
+    {
+        std::perror(this->retailDialogueInputsPath);
+        return false;
+    }
+    const u16 allowed = TH_BUTTON_SHOOT | TH_BUTTON_FOCUS | TH_BUTTON_DIRECTION | TH_BUTTON_SKIP;
+    char line[256];
+    u64 previousEnd = 0;
+    bool havePrevious = false;
+    while (std::fgets(line, sizeof(line), input) != NULL)
+    {
+        char *cursor = line;
+        while (std::isspace((unsigned char)*cursor))
+        {
+            cursor++;
+        }
+        if (*cursor == '\0' || *cursor == '#')
+        {
+            continue;
+        }
+        unsigned long long start;
+        unsigned long long count;
+        unsigned long long mask;
+        char extra;
+        if (std::sscanf(cursor, "%llu %llu %llu %c", &start, &count, &mask, &extra) != 3 ||
+            count == 0 || mask > std::numeric_limits<u16>::max() ||
+            count - 1 > std::numeric_limits<u64>::max() - start ||
+            (havePrevious && start <= previousEnd))
+        {
+            std::fprintf(stderr, "Invalid or overlapping retail dialogue input line: %s", line);
+            std::fclose(input);
+            return false;
+        }
+        const u16 parsed = (u16)mask;
+        if ((parsed & TH_BUTTON_BOMB) != 0 || (parsed & ~allowed) != 0)
+        {
+            std::fprintf(stderr, "Forbidden retail dialogue input mask: %llu\n", mask);
+            std::fclose(input);
+            return false;
+        }
+        HeadlessDialogueInputSegment segment = {
+            (u64)start,
+            (u64)(start + count - 1),
+            parsed,
+        };
+        this->retailDialogueInputs.push_back(segment);
+        previousEnd = segment.endTick;
+        havePrevious = true;
+    }
+    const bool readError = std::ferror(input) != 0;
+    const bool closeError = std::fclose(input) != 0;
+    if (readError || closeError || this->retailDialogueInputs.empty())
+    {
+        std::fprintf(stderr, "Retail dialogue input stream is empty or unreadable\n");
+        return false;
+    }
     return true;
 }
 
@@ -453,6 +540,22 @@ void HeadlessRuntime::ConfigureDirectPractice()
 
 u16 HeadlessRuntime::ApplyRetailDialogueControl(u16 movement, bool shoot)
 {
+    while (this->retailDialogueInputIndex < this->retailDialogueInputs.size() &&
+           this->ticks > this->retailDialogueInputs[this->retailDialogueInputIndex].endTick)
+    {
+        this->retailDialogueInputIndex++;
+    }
+    if (this->retailDialogueInputIndex < this->retailDialogueInputs.size())
+    {
+        const HeadlessDialogueInputSegment &exact =
+            this->retailDialogueInputs[this->retailDialogueInputIndex];
+        if (this->ticks >= exact.startTick && this->ticks <= exact.endTick)
+        {
+            // This is a Bomb-free diagnostic replay of the retail Supervisor's
+            // sampled input global. It never enters resident movement policy.
+            return exact.input;
+        }
+    }
     const bool dialogueActive = this->retailDialogueControl &&
                                 (!this->retailDialogueControlAfterTickProvided ||
                                  this->ticks >= this->retailDialogueControlAfterTick) &&

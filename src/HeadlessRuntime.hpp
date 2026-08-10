@@ -3,6 +3,7 @@
 #include "inttypes.hpp"
 
 #include <cstdio>
+#include <vector>
 
 struct Bullet;
 struct Laser;
@@ -63,6 +64,13 @@ struct HeadlessHitEvent
     i32 eclSub;
 };
 
+struct HeadlessDialogueInputSegment
+{
+    u64 startTick;
+    u64 endTick;
+    u16 input;
+};
+
 struct HeadlessRuntime
 {
     bool enabled = false;
@@ -84,6 +92,9 @@ struct HeadlessRuntime
     bool retailDialogueControl = false;
     bool retailDialogueControlAfterTickProvided = false;
     u64 retailDialogueControlAfterTick = 0;
+    const char *retailDialogueInputsPath = NULL;
+    std::vector<HeadlessDialogueInputSegment> retailDialogueInputs;
+    u64 retailDialogueInputIndex = 0;
     bool dialogueWasActive = false;
     bool dialogueWasUnskippable = false;
     u64 dialoguePulseTick = 0;
@@ -118,6 +129,7 @@ struct HeadlessRuntime
     bool ParseArguments(int argc, char *argv[]);
     void ConfigureEnvironment() const;
     bool InitializeIo();
+    bool LoadRetailDialogueInputs();
     void CloseIo();
     void ConfigureDirectPractice();
     u16 ApplyRetailDialogueControl(u16 movement, bool shoot);
