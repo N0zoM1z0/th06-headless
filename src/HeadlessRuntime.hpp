@@ -79,6 +79,8 @@ struct HeadlessRuntime
     i32 character = 0;
     i32 shotType = 0;
     bool autoShoot = false;
+    bool autoShootAfterTickProvided = false;
+    u64 autoShootAfterTick = 0;
     bool stepMode = false;
     bool forkserverMode = false;
     bool forkserverChild = false;

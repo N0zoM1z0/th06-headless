@@ -159,6 +159,12 @@ generation should continue to use `--seed` alone. The trace's first
 `rng_seed`/`rng_generation` pair is the required verification that the retail
 stage state was reconstructed.
 
+`--auto-shoot-after-tick N` is the matching input-delivery diagnostic. It
+requires `--auto-shoot` and Practice mode, suppresses Shoot through trace tick
+`N`, and first exposes Shoot in trace tick `N + 1`. This recreates a retail
+prefix captured before the controller first published its always-Shoot battle
+input without changing the Bomb-free movement vocabulary.
+
 By default, the process stops on the first physical HIT. The explicit
 `--continue-after-hit` option is intended only for simulation studies of the
 shipped respawn behavior.

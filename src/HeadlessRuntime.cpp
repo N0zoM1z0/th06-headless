@@ -89,6 +89,7 @@ void PrintUsage(const char *program)
                  "Usage: %s [--headless] [--max-ticks N] [--seed N] [--stage-rng-seed N] "
                  "[--practice-stage 1..6] [--difficulty 0..3] [--character 0..1] "
                  "[--shot-type 0..1] [--actions PATH] [--trace PATH] [--step] [--auto-shoot] "
+                 "[--auto-shoot-after-tick N] "
                  "[--trace-final-only] [--continue-after-hit] [--forkserver]\n",
                  program);
 }
@@ -233,6 +234,18 @@ bool HeadlessRuntime::ParseArguments(int argc, char *argv[])
         {
             this->autoShoot = true;
         }
+        else if (std::strcmp(argv[i], "--auto-shoot-after-tick") == 0)
+        {
+            u64 parsed;
+            if (++i >= argc ||
+                !ParseUnsigned("--auto-shoot-after-tick", argv[i], std::numeric_limits<u64>::max(), &parsed))
+            {
+                PrintUsage(argv[0]);
+                return false;
+            }
+            this->autoShootAfterTick = parsed;
+            this->autoShootAfterTickProvided = true;
+        }
         else if (std::strcmp(argv[i], "--step") == 0)
         {
             this->stepMode = true;
@@ -280,6 +293,13 @@ bool HeadlessRuntime::ParseArguments(int argc, char *argv[])
     {
         std::fprintf(stderr,
                      "--stage-rng-seed requires fixed-seed headless Practice mode\n");
+        return false;
+    }
+    if (this->autoShootAfterTickProvided &&
+        (!this->autoShoot || this->practiceStage == 0))
+    {
+        std::fprintf(stderr,
+                     "--auto-shoot-after-tick requires --auto-shoot and headless Practice mode\n");
         return false;
     }
     if (this->stepMode && this->practiceStage == 0)
@@ -421,7 +441,10 @@ u16 HeadlessRuntime::NextInput()
     }
     if (this->actionsFile == NULL)
     {
-        return this->autoShoot ? TH_BUTTON_SHOOT : 0;
+        return this->autoShoot &&
+                       (!this->autoShootAfterTickProvided || this->ticks >= this->autoShootAfterTick)
+                   ? TH_BUTTON_SHOOT
+                   : 0;
     }
     while (this->actionRepeatsRemaining == 0)
     {
@@ -468,7 +491,9 @@ u16 HeadlessRuntime::NextInput()
         this->actionRepeatsRemaining = repeats;
     }
     this->actionRepeatsRemaining--;
-    u16 result = this->repeatedAction | (this->autoShoot ? TH_BUTTON_SHOOT : 0);
+    const bool shoot = this->autoShoot &&
+                       (!this->autoShootAfterTickProvided || this->ticks >= this->autoShootAfterTick);
+    u16 result = this->repeatedAction | (shoot ? TH_BUTTON_SHOOT : 0);
     if ((result & TH_BUTTON_BOMB) != 0)
     {
         std::fprintf(stderr, "Headless input contract attempted Bomb\n");
