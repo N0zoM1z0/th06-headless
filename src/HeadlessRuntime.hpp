@@ -69,6 +69,8 @@ struct HeadlessRuntime
     bool seedProvided = false;
     u16 seed = 0;
     u16 actualSeed = 0;
+    bool stageRngSeedProvided = false;
+    u16 stageRngSeed = 0;
     u64 maxTicks = 0;
     u64 ticks = 0;
     u64 forkserverCheckpointTick = 0;

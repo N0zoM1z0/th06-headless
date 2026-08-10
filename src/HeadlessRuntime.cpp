@@ -86,7 +86,7 @@ bool ParseUnsigned(const char *name, const char *value, u64 maxValue, u64 *resul
 void PrintUsage(const char *program)
 {
     std::fprintf(stderr,
-                 "Usage: %s [--headless] [--max-ticks N] [--seed N] "
+                 "Usage: %s [--headless] [--max-ticks N] [--seed N] [--stage-rng-seed N] "
                  "[--practice-stage 1..6] [--difficulty 0..3] [--character 0..1] "
                  "[--shot-type 0..1] [--actions PATH] [--trace PATH] [--step] [--auto-shoot] "
                  "[--trace-final-only] [--continue-after-hit] [--forkserver]\n",
@@ -158,6 +158,18 @@ bool HeadlessRuntime::ParseArguments(int argc, char *argv[])
             }
             this->seed = (u16)parsed;
             this->seedProvided = true;
+        }
+        else if (std::strcmp(argv[i], "--stage-rng-seed") == 0)
+        {
+            u64 parsed;
+            if (++i >= argc ||
+                !ParseUnsigned("--stage-rng-seed", argv[i], std::numeric_limits<u16>::max(), &parsed))
+            {
+                PrintUsage(argv[0]);
+                return false;
+            }
+            this->stageRngSeed = (u16)parsed;
+            this->stageRngSeedProvided = true;
         }
         else if (std::strcmp(argv[i], "--practice-stage") == 0)
         {
@@ -251,7 +263,8 @@ bool HeadlessRuntime::ParseArguments(int argc, char *argv[])
     }
 
     if (!this->enabled &&
-        (this->maxTicks != 0 || this->seedProvided || this->practiceStage != 0 || this->actionsPath != NULL ||
+        (this->maxTicks != 0 || this->seedProvided || this->stageRngSeedProvided ||
+         this->practiceStage != 0 || this->actionsPath != NULL ||
          this->tracePath != NULL || this->autoShoot || this->stepMode || this->forkserverMode ||
          this->traceFinalOnly || this->continueAfterHit))
     {
@@ -261,6 +274,12 @@ bool HeadlessRuntime::ParseArguments(int argc, char *argv[])
     if (this->actionsPath != NULL && this->practiceStage == 0)
     {
         std::fprintf(stderr, "--actions requires --practice-stage\n");
+        return false;
+    }
+    if (this->stageRngSeedProvided && (this->practiceStage == 0 || !this->seedProvided))
+    {
+        std::fprintf(stderr,
+                     "--stage-rng-seed requires fixed-seed headless Practice mode\n");
         return false;
     }
     if (this->stepMode && this->practiceStage == 0)

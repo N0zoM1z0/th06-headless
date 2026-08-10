@@ -6,6 +6,7 @@
 #include "EffectManager.hpp"
 #include "EnemyManager.hpp"
 #include "Gui.hpp"
+#include "HeadlessRuntime.hpp"
 #include "Player.hpp"
 #include "ReplayManager.hpp"
 #include "ResultScreen.hpp"
@@ -398,6 +399,13 @@ ZunResult GameManager::AddedCallback(GameManager *mgr)
         }
         mgr->minRank = g_DifficultyInfoForReplay[g_GameManager.difficulty].minRank;
         mgr->maxRank = g_DifficultyInfoForReplay[g_GameManager.difficulty].maxRank;
+    }
+    if (g_HeadlessRuntime.enabled && g_HeadlessRuntime.stageRngSeedProvided)
+    {
+        // A retail capture begins after supervisor startup. Let differential
+        // replay restore the observed pre-Stage RNG state without depending on
+        // how many unrelated startup calls happened in this portable build.
+        g_Rng.seed = g_HeadlessRuntime.stageRngSeed;
     }
     g_Rng.generationCount = 0;
     mgr->randomSeed = g_Rng.seed;

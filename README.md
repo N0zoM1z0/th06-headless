@@ -152,6 +152,13 @@ vocabulary is `stay`, the eight compass directions, and their `_fast` variants.
 Normal movement is focused; `_fast` movement is unfocused. `--auto-shoot`
 controls Shoot independently. Bomb cannot be encoded.
 
+For original-retail differential replay, `--stage-rng-seed N` restores the RNG
+seed immediately before the Practice Stage chain is registered. It must be
+combined with `--headless`, `--seed`, and `--practice-stage`; ordinary corpus
+generation should continue to use `--seed` alone. The trace's first
+`rng_seed`/`rng_generation` pair is the required verification that the retail
+stage state was reconstructed.
+
 By default, the process stops on the first physical HIT. The explicit
 `--continue-after-hit` option is intended only for simulation studies of the
 shipped respawn behavior.
