@@ -30,7 +30,8 @@ music, font, or other proprietary asset is included.
 - Reset fixed-seed Practice episodes from a single-threaded Linux copy-on-write
   stage-entry checkpoint for short counterfactual searches.
 - Export player, RNG, bullet, laser, lossless observed enemy-motion,
-  ECL-context, resource, and terminal state as JSONL.
+  automatically derived boss/callback/spell context, resource, and terminal
+  state as JSONL.
 - Fail closed on the first physical HIT, malformed/exhausted input, or unknown
   action. Bomb is deliberately not part of the action vocabulary.
 

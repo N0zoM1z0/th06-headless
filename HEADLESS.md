@@ -30,9 +30,11 @@ axis velocity, polar acceleration, interpolation mode/easing/timer/endpoints,
 and ECL context for enemies. The enemy fields are already-observed physical
 motion state: they let a bounded consumer project a live contact body without
 assuming its current velocity remains constant, and do not interpret a future
-ECL instruction. The current timeline clock and next raw timeline instruction
-identity are also retained for offline partitioning and feature construction;
-the runtime does not interpret them as movement rules.
+ECL instruction. Current boss id, callback subroutines, and spell-active state
+are additive metadata for exact automatic policy-context partitioning. The
+current timeline clock and next raw timeline instruction identity are also
+retained for offline partitioning and feature construction; the runtime does
+not interpret any of them as movement rules.
 These fields expose reconstructed game state; they are not a claim that the
 shipped executable exposes the same observation to a live agent.
 

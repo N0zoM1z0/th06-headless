@@ -1024,6 +1024,7 @@ void HeadlessRuntime::WriteState(const char *terminalReason)
                  "\"half_width\":%.9g,\"half_height\":%.9g,\"focused\":%s},"
                  "\"lives\":%d,\"bombs\":%d,\"score\":%u,\"power\":%d,"
                  "\"rank\":%d,\"deaths\":%d,\"bombs_used\":%d,\"graze\":%d,"
+                 "\"spell_active\":%s,"
                  "\"source_context\":{\"timeline_time\":%d,\"next\":",
                  (unsigned long long)this->ticks, terminalReason == NULL ? "null" : terminalReason,
                  this->difficulty, this->character, this->shotType, this->practiceStage, this->actualSeed,
@@ -1033,7 +1034,9 @@ void HeadlessRuntime::WriteState(const char *terminalReason)
                  g_Player.hitboxSize.x, g_Player.hitboxSize.y, g_Player.isFocus ? "true" : "false",
                  g_GameManager.livesRemaining, g_GameManager.bombsRemaining, g_GameManager.score,
                  g_GameManager.currentPower, g_GameManager.rank, g_GameManager.deaths,
-                 g_GameManager.bombsUsed, g_GameManager.grazeInStage, g_EnemyManager.timelineTime.current);
+                 g_GameManager.bombsUsed, g_GameManager.grazeInStage,
+                 g_EnemyManager.spellcardInfo.isActive != 0 ? "true" : "false",
+                 g_EnemyManager.timelineTime.current);
     if (!IsCoherentTimelineInstruction(g_EnemyManager.timelineInstr))
     {
         std::fprintf(this->traceFile, "null");
@@ -1173,7 +1176,9 @@ void HeadlessRuntime::WriteState(const char *terminalReason)
                      "\"move_timer\":%d,\"move_timer_float\":%.9g,"
                      "\"move_start_time\":%d,"
                      "\"hitbox_width\":%.9g,\"hitbox_height\":%.9g,\"life\":%d,"
-                     "\"boss\":%s,\"contact_active\":%s,\"ecl_sub\":%u,\"ecl_time\":%d}",
+                     "\"boss\":%s,\"boss_id\":%u,\"contact_active\":%s,"
+                     "\"ecl_sub\":%u,\"ecl_time\":%d,"
+                     "\"life_callback_sub\":%d,\"timer_callback_sub\":%d}",
                      first ? "" : ",", enemyIndex, enemy.position.x, enemy.position.y,
                      enemy.flags.unk4 ? -enemy.axisSpeed.x : enemy.axisSpeed.x, enemy.axisSpeed.y,
                      enemy.axisSpeed.x, enemy.axisSpeed.y, enemy.angle, enemy.angularVelocity,
@@ -1184,10 +1189,12 @@ void HeadlessRuntime::WriteState(const char *terminalReason)
                      enemy.moveInterpStartTime,
                      enemy.hitboxDimensions.x / 1.5f, enemy.hitboxDimensions.y / 1.5f, enemy.life,
                      enemy.flags.isBoss ? "true" : "false",
+                     enemy.bossId,
                      (enemy.flags.unk8 && !enemy.flags.unk15 && enemy.flags.unk7 && enemy.flags.unk6)
                          ? "true"
                          : "false",
-                     enemy.currentContext.subId, enemy.currentContext.time.current);
+                     enemy.currentContext.subId, enemy.currentContext.time.current,
+                     enemy.lifeCallbackSub, enemy.timerCallbackSub);
         first = false;
     }
     std::fprintf(this->traceFile, "]}\n");
