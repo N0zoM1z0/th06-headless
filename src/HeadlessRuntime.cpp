@@ -89,7 +89,8 @@ void PrintUsage(const char *program)
                  "Usage: %s [--headless] [--max-ticks N] [--seed N] [--stage-rng-seed N] "
                  "[--practice-stage 1..6] [--difficulty 0..3] [--character 0..1] "
                  "[--shot-type 0..1] [--actions PATH] [--trace PATH] [--step] [--auto-shoot] "
-                 "[--auto-shoot-after-tick N] "
+                 "[--auto-shoot-after-tick N] [--retail-dialogue-control] "
+                 "[--retail-dialogue-control-after-tick N] "
                  "[--trace-final-only] [--continue-after-hit] [--forkserver]\n",
                  program);
 }
@@ -246,6 +247,23 @@ bool HeadlessRuntime::ParseArguments(int argc, char *argv[])
             this->autoShootAfterTick = parsed;
             this->autoShootAfterTickProvided = true;
         }
+        else if (std::strcmp(argv[i], "--retail-dialogue-control") == 0)
+        {
+            this->retailDialogueControl = true;
+        }
+        else if (std::strcmp(argv[i], "--retail-dialogue-control-after-tick") == 0)
+        {
+            u64 parsed;
+            if (++i >= argc ||
+                !ParseUnsigned("--retail-dialogue-control-after-tick", argv[i],
+                               std::numeric_limits<u64>::max(), &parsed))
+            {
+                PrintUsage(argv[0]);
+                return false;
+            }
+            this->retailDialogueControlAfterTick = parsed;
+            this->retailDialogueControlAfterTickProvided = true;
+        }
         else if (std::strcmp(argv[i], "--step") == 0)
         {
             this->stepMode = true;
@@ -300,6 +318,18 @@ bool HeadlessRuntime::ParseArguments(int argc, char *argv[])
     {
         std::fprintf(stderr,
                      "--auto-shoot-after-tick requires --auto-shoot and headless Practice mode\n");
+        return false;
+    }
+    if (this->retailDialogueControl && (!this->autoShoot || this->practiceStage == 0))
+    {
+        std::fprintf(stderr,
+                     "--retail-dialogue-control requires --auto-shoot and headless Practice mode\n");
+        return false;
+    }
+    if (this->retailDialogueControlAfterTickProvided && !this->retailDialogueControl)
+    {
+        std::fprintf(stderr,
+                     "--retail-dialogue-control-after-tick requires --retail-dialogue-control\n");
         return false;
     }
     if (this->stepMode && this->practiceStage == 0)
@@ -421,6 +451,44 @@ void HeadlessRuntime::ConfigureDirectPractice()
     g_Supervisor.curState = SUPERVISOR_STATE_GAMEMANAGER;
 }
 
+u16 HeadlessRuntime::ApplyRetailDialogueControl(u16 movement, bool shoot)
+{
+    const bool dialogueActive = this->retailDialogueControl &&
+                                (!this->retailDialogueControlAfterTickProvided ||
+                                 this->ticks >= this->retailDialogueControlAfterTick) &&
+                                g_Gui.HasCurrentMsgIdx();
+    if (!dialogueActive)
+    {
+        this->dialogueWasActive = false;
+        this->dialogueWasUnskippable = false;
+        this->dialoguePulseTick = 0;
+        return movement | (shoot ? TH_BUTTON_SHOOT : 0);
+    }
+    if (g_Gui.IsDialogueSkippable())
+    {
+        // Physical retail control releases battle movement and lets Ctrl own
+        // skippable dialogue. Shoot remains held independently.
+        this->dialogueWasActive = true;
+        this->dialogueWasUnskippable = false;
+        this->dialoguePulseTick = 0;
+        return (shoot ? TH_BUTTON_SHOOT : 0) | TH_BUTTON_SKIP;
+    }
+
+    // GuiImpl::RunMsg requires a fresh Shoot edge at an unskippable WAIT.
+    // Mirror DialogueSkipper's 50 ms release every 250 ms at the fixed 60 Hz
+    // logic clock: three released ticks followed by twelve held ticks. This is
+    // generic dialogue delivery, never movement policy.
+    if (!this->dialogueWasActive || !this->dialogueWasUnskippable)
+    {
+        this->dialoguePulseTick = 0;
+    }
+    const bool pulsedShoot = shoot && this->dialoguePulseTick % 15 >= 3;
+    this->dialoguePulseTick++;
+    this->dialogueWasActive = true;
+    this->dialogueWasUnskippable = true;
+    return pulsedShoot ? TH_BUTTON_SHOOT : 0;
+}
+
 u16 HeadlessRuntime::NextInput()
 {
     if (!this->enabled)
@@ -441,10 +509,9 @@ u16 HeadlessRuntime::NextInput()
     }
     if (this->actionsFile == NULL)
     {
-        return this->autoShoot &&
-                       (!this->autoShootAfterTickProvided || this->ticks >= this->autoShootAfterTick)
-                   ? TH_BUTTON_SHOOT
-                   : 0;
+        const bool shoot = this->autoShoot &&
+                           (!this->autoShootAfterTickProvided || this->ticks >= this->autoShootAfterTick);
+        return this->ApplyRetailDialogueControl(0, shoot);
     }
     while (this->actionRepeatsRemaining == 0)
     {
@@ -493,7 +560,7 @@ u16 HeadlessRuntime::NextInput()
     this->actionRepeatsRemaining--;
     const bool shoot = this->autoShoot &&
                        (!this->autoShootAfterTickProvided || this->ticks >= this->autoShootAfterTick);
-    u16 result = this->repeatedAction | (shoot ? TH_BUTTON_SHOOT : 0);
+    u16 result = this->ApplyRetailDialogueControl(this->repeatedAction, shoot);
     if ((result & TH_BUTTON_BOMB) != 0)
     {
         std::fprintf(stderr, "Headless input contract attempted Bomb\n");

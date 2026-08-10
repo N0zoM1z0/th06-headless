@@ -81,6 +81,12 @@ struct HeadlessRuntime
     bool autoShoot = false;
     bool autoShootAfterTickProvided = false;
     u64 autoShootAfterTick = 0;
+    bool retailDialogueControl = false;
+    bool retailDialogueControlAfterTickProvided = false;
+    u64 retailDialogueControlAfterTick = 0;
+    bool dialogueWasActive = false;
+    bool dialogueWasUnskippable = false;
+    u64 dialoguePulseTick = 0;
     bool stepMode = false;
     bool forkserverMode = false;
     bool forkserverChild = false;
@@ -114,6 +120,7 @@ struct HeadlessRuntime
     bool InitializeIo();
     void CloseIo();
     void ConfigureDirectPractice();
+    u16 ApplyRetailDialogueControl(u16 movement, bool shoot);
     u16 NextInput();
     void WriteState(const char *terminalReason);
     bool ShouldStopForHit() const;

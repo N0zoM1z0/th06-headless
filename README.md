@@ -165,6 +165,17 @@ requires `--auto-shoot` and Practice mode, suppresses Shoot through trace tick
 prefix captured before the controller first published its always-Shoot battle
 input without changing the Bomb-free movement vocabulary.
 
+`--retail-dialogue-control` is a separate original-retail replay diagnostic.
+It consumes the tick-aligned movement stream but suppresses movement while the
+source GUI reports an active message. Skippable dialogue holds Ctrl; an
+unskippable WAIT receives the same three-tick Shoot release every fifteen logic
+ticks as the physical controller's 50 ms / 250 ms pulse contract. The option
+requires `--auto-shoot` and Practice mode, cannot encode Bomb, and never uses a
+Stage, frame, boss, or message identity to select movement.
+`--retail-dialogue-control-after-tick N` may delay this diagnostic until a
+corpus-observed dialogue gap; the source GUI still decides whether dialogue
+control is active at and after that delivery boundary.
+
 By default, the process stops on the first physical HIT. The explicit
 `--continue-after-hit` option is intended only for simulation studies of the
 shipped respawn behavior.

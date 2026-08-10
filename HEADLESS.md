@@ -32,6 +32,15 @@ feature construction; the runtime does not interpret them as movement rules.
 These fields expose reconstructed game state; they are not a claim that the
 shipped executable exposes the same observation to a live agent.
 
+Original-retail action-stream diagnostics may add
+`--retail-dialogue-control`. This keeps dialogue input separate from battle
+movement: the source GUI's active-message state suppresses directions, holds
+Ctrl only for skippable messages, and supplies fresh Shoot edges to
+unskippable waits with the physical controller's fixed 60 Hz pulse cadence.
+It is a delivery reconstruction aid, not a phase script or a movement policy.
+`--retail-dialogue-control-after-tick N` delays the aid until a recorded
+delivery boundary while retaining the same source-GUI gate.
+
 Each observation also retains the complete successful bullet and laser births
 from the logic tick in `events`. This closes a lossless-trace gap for hazards
 which are born and despawn during one calc-chain pass and therefore do not
