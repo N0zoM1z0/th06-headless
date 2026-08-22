@@ -23,7 +23,9 @@ accepted vocabulary is the repository's 18 movement actions (`stay`, the eight
 directions, and their `_fast` variants). Bomb is not representable; malformed,
 unknown, forbidden, or exhausted action streams fail closed. `--auto-shoot`
 adds Shoot without changing the movement action. `--trace` writes one JSON
-record per logic tick with player state, RNG state, bullets, lasers, and enemies.
+record per logic tick with player state, RNG state, resources (`lives`,
+`bombs`, `score`, `power`, point-item counters), plus active items, bullets,
+lasers, and enemies.
 
 The default episode stops on the first physical HIT and emits
 `"terminal_reason":"physical-hit"`. `--continue-after-hit` is an explicit

@@ -4,6 +4,7 @@
 #include "Controller.hpp"
 #include "EnemyManager.hpp"
 #include "GameManager.hpp"
+#include "ItemManager.hpp"
 #include "Player.hpp"
 #include "Rng.hpp"
 #include "Supervisor.hpp"
@@ -393,14 +394,30 @@ void HeadlessRuntime::WriteState(const char *terminalReason)
                  "\"initial_seed\":%u,\"supervisor_state\":%d,\"stage\":%d,\"game_frame\":%u,"
                  "\"rng_seed\":%u,\"rng_generation\":%u,\"input\":%u,"
                  "\"player\":{\"x\":%.9g,\"y\":%.9g,\"state\":%d},"
-                 "\"lives\":%d,\"bombs\":%d,\"score\":%u,\"bullets\":[",
+                 "\"lives\":%d,\"bombs\":%d,\"score\":%u,\"power\":%u,"
+                 "\"point_items_stage\":%u,\"point_items_total\":%u,\"items\":[",
                  (unsigned long long)this->ticks, terminalReason == NULL ? "null" : terminalReason,
                  this->difficulty, this->character, this->shotType, this->practiceStage, this->actualSeed,
                  g_Supervisor.curState, g_GameManager.currentStage,
                  g_GameManager.gameFrames, g_Rng.seed, g_Rng.generationCount, g_CurFrameInput,
                  g_Player.positionCenter.x, g_Player.positionCenter.y, g_Player.playerState,
-                 g_GameManager.livesRemaining, g_GameManager.bombsRemaining, g_GameManager.score);
+                 g_GameManager.livesRemaining, g_GameManager.bombsRemaining, g_GameManager.score,
+                 g_GameManager.currentPower, g_GameManager.pointItemsCollectedInStage,
+                 g_GameManager.pointItemsCollected);
     bool first = true;
+    for (const Item &item : g_ItemManager.items)
+    {
+        if (!item.isInUse)
+        {
+            continue;
+        }
+        std::fprintf(this->traceFile, "%s{\"x\":%.9g,\"y\":%.9g,\"type\":%d,\"state\":%d}",
+                     first ? "" : ",", item.currentPosition.x, item.currentPosition.y,
+                     (i32)item.itemType, (i32)item.state);
+        first = false;
+    }
+    std::fprintf(this->traceFile, "],\"bullets\":[");
+    first = true;
     for (const Bullet &bullet : g_BulletManager.bullets)
     {
         if (bullet.state == 0)
