@@ -1,6 +1,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <string>
 
 #ifdef _WIN32
 #include <direct.h>
@@ -17,6 +18,82 @@
 #include "utils.hpp"
 
 u32 g_LastFileSize;
+
+namespace
+{
+u8 *ReadFileBytes(const char *filepath, bool logMissingFile)
+{
+    FILE *file = FileSystem::FopenUTF8(filepath, "rb");
+    if (file == NULL)
+    {
+        if (logMissingFile)
+        {
+            utils::DebugPrint2("error : %s is not found.\n", filepath);
+        }
+        return NULL;
+    }
+
+    std::fseek(file, 0, SEEK_END);
+    size_t fsize = std::ftell(file);
+    g_LastFileSize = fsize;
+    std::fseek(file, 0, SEEK_SET);
+
+    u8 *data = (u8 *)std::malloc(fsize);
+    std::fread(data, 1, fsize, file);
+    std::fclose(file);
+    return data;
+}
+
+std::string NormalizePathSeparators(const char *path)
+{
+    std::string normalized(path);
+    for (char &c : normalized)
+    {
+        if (c == '\\')
+        {
+            c = '/';
+        }
+    }
+    return normalized;
+}
+
+std::string JoinPath(const char *baseDir, const std::string &suffix)
+{
+    std::string joined(baseDir);
+    if (!joined.empty() && joined.back() != '/' && joined.back() != '\\')
+    {
+        joined.push_back('/');
+    }
+    joined += suffix;
+    return joined;
+}
+
+u8 *TryReadOverrideFile(const char *overrideDir, const char *filepath)
+{
+    if (overrideDir == NULL || overrideDir[0] == '\0')
+    {
+        return NULL;
+    }
+
+    std::string normalizedPath = NormalizePathSeparators(filepath);
+    size_t separator = normalizedPath.find_last_of('/');
+    std::string basename = separator == std::string::npos ? normalizedPath : normalizedPath.substr(separator + 1);
+
+    std::string overridePath = JoinPath(overrideDir, normalizedPath);
+    if (u8 *data = ReadFileBytes(overridePath.c_str(), false))
+    {
+        return data;
+    }
+
+    if (basename == normalizedPath)
+    {
+        return NULL;
+    }
+
+    overridePath = JoinPath(overrideDir, basename);
+    return ReadFileBytes(overridePath.c_str(), false);
+}
+} // namespace
 
 FILE *FileSystem::FopenUTF8(const char *filepath, const char *mode)
 {
@@ -61,15 +138,21 @@ void FileSystem::CreateDir(const char *path)
 u8 *FileSystem::OpenPath(const char *filepath, int isExternalResource)
 {
     u8 *data;
-    FILE *file;
-    size_t fsize;
     i32 entryIdx;
     const char *entryname;
     i32 pbg3Idx;
+    const char *overrideDir;
 
     entryIdx = -1;
     if (isExternalResource == 0)
     {
+        overrideDir = std::getenv("DANMAKUFUZZ_OVERRIDE_DIR");
+        data = TryReadOverrideFile(overrideDir, filepath);
+        if (data != NULL)
+        {
+            return data;
+        }
+
         entryname = std::strrchr(filepath, '\\');
         if (entryname == (char *)0x0)
         {
@@ -116,21 +199,10 @@ u8 *FileSystem::OpenPath(const char *filepath, int isExternalResource)
     else
     {
         utils::DebugPrint2("%s Load ... \n", filepath);
-        file = FopenUTF8(filepath, "rb");
-        if (file == NULL)
+        data = ReadFileBytes(filepath, true);
+        if (data == NULL)
         {
-            utils::DebugPrint2("error : %s is not found.\n", filepath);
             return NULL;
-        }
-        else
-        {
-            std::fseek(file, 0, SEEK_END);
-            fsize = std::ftell(file);
-            g_LastFileSize = fsize;
-            std::fseek(file, 0, SEEK_SET);
-            data = (u8 *)std::malloc(fsize);
-            std::fread(data, 1, fsize, file);
-            std::fclose(file);
         }
     }
     return data;
