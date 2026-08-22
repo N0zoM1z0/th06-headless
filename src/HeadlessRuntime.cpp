@@ -7,6 +7,8 @@
 #include "ItemManager.hpp"
 #include "Player.hpp"
 #include "Rng.hpp"
+#include "Gui.hpp"
+#include "Stage.hpp"
 #include "Supervisor.hpp"
 
 #include <SDL2/SDL.h>
@@ -394,7 +396,14 @@ void HeadlessRuntime::WriteState(const char *terminalReason)
                  "\"initial_seed\":%u,\"supervisor_state\":%d,\"stage\":%d,\"game_frame\":%u,"
                  "\"rng_seed\":%u,\"rng_generation\":%u,\"input\":%u,"
                  "\"player\":{\"x\":%.9g,\"y\":%.9g,\"state\":%d},"
-                 "\"lives\":%d,\"bombs\":%d,\"score\":%u,\"power\":%u,"
+                 "\"lives\":%d,\"bombs\":%d,\"score\":%u,\"power\":%u,\"enemy_count\":%d,"
+                 "\"stage_vm\":{\"loaded\":%s,\"script_time\":%d,\"instruction_index\":%d,"
+                 "\"unpause_flag\":%u,\"spellcard_state\":%d,\"spellcard_ticks\":%d},"
+                 "\"ecl_timeline\":{\"time\":%d,\"next_time\":%d},"
+                 "\"boss_ui\":{\"present\":%s,\"ecl_lives\":%d,\"spell_seconds\":%d,"
+                 "\"health1\":%.9g,\"health2\":%.9g,\"opacity\":%u},"
+                 "\"spellcard\":{\"active\":%u,\"capturing\":%s,\"used_bomb\":%s,"
+                 "\"idx\":%u,\"capture_score\":%d},"
                  "\"point_items_stage\":%u,\"point_items_total\":%u,\"items\":[",
                  (unsigned long long)this->ticks, terminalReason == NULL ? "null" : terminalReason,
                  this->difficulty, this->character, this->shotType, this->practiceStage, this->actualSeed,
@@ -402,7 +411,18 @@ void HeadlessRuntime::WriteState(const char *terminalReason)
                  g_GameManager.gameFrames, g_Rng.seed, g_Rng.generationCount, g_CurFrameInput,
                  g_Player.positionCenter.x, g_Player.positionCenter.y, g_Player.playerState,
                  g_GameManager.livesRemaining, g_GameManager.bombsRemaining, g_GameManager.score,
-                 g_GameManager.currentPower, g_GameManager.pointItemsCollectedInStage,
+                 g_GameManager.currentPower, g_EnemyManager.enemyCount,
+                 g_Stage.stdData != NULL ? "true" : "false", g_Stage.scriptTime.current,
+                 g_Stage.instructionIndex, (u32)g_Stage.unpauseFlag, (i32)g_Stage.spellcardState,
+                 g_Stage.ticksSinceSpellcardStarted, g_EnemyManager.timelineTime.current,
+                 g_EnemyManager.timelineInstr != NULL ? (i32)g_EnemyManager.timelineInstr->time : -1,
+                 g_Gui.bossPresent ? "true" : "false", g_Gui.eclSetLives,
+                 g_Gui.spellcardSecondsRemaining, g_Gui.bossHealthBar1, g_Gui.bossHealthBar2,
+                 g_Gui.bossUIOpacity, g_EnemyManager.spellcardInfo.isActive,
+                 g_EnemyManager.spellcardInfo.isCapturing ? "true" : "false",
+                 g_EnemyManager.spellcardInfo.usedBomb ? "true" : "false",
+                 g_EnemyManager.spellcardInfo.idx, g_EnemyManager.spellcardInfo.captureScore,
+                 g_GameManager.pointItemsCollectedInStage,
                  g_GameManager.pointItemsCollected);
     bool first = true;
     for (const Item &item : g_ItemManager.items)
@@ -453,11 +473,14 @@ void HeadlessRuntime::WriteState(const char *terminalReason)
             continue;
         }
         std::fprintf(this->traceFile,
-                     "%s{\"x\":%.9g,\"y\":%.9g,\"life\":%d,\"boss\":%s,\"ecl_sub\":%u,"
-                     "\"ecl_time\":%d}",
-                     first ? "" : ",", enemy.position.x, enemy.position.y, enemy.life,
-                     enemy.flags.isBoss ? "true" : "false", enemy.currentContext.subId,
-                     enemy.currentContext.time.current);
+                     "%s{\"x\":%.9g,\"y\":%.9g,\"life\":%d,\"max_life\":%d,\"boss\":%s,"
+                     "\"boss_id\":%u,\"boss_timer\":%d,\"life_callback_threshold\":%d,"
+                     "\"timer_callback_threshold\":%d,\"stack_depth\":%d,\"run_interrupt\":%d,"
+                     "\"ecl_sub\":%u,\"ecl_time\":%d}",
+                     first ? "" : ",", enemy.position.x, enemy.position.y, enemy.life, enemy.maxLife,
+                     enemy.flags.isBoss ? "true" : "false", enemy.bossId, enemy.bossTimer.current,
+                     enemy.lifeCallbackThreshold, enemy.timerCallbackThreshold, enemy.stackDepth,
+                     enemy.runInterrupt, enemy.currentContext.subId, enemy.currentContext.time.current);
         first = false;
     }
     std::fprintf(this->traceFile, "]}\n");

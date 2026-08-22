@@ -24,8 +24,10 @@ directions, and their `_fast` variants). Bomb is not representable; malformed,
 unknown, forbidden, or exhausted action streams fail closed. `--auto-shoot`
 adds Shoot without changing the movement action. `--trace` writes one JSON
 record per logic tick with player state, RNG state, resources (`lives`,
-`bombs`, `score`, `power`, point-item counters), plus active items, bullets,
-lasers, and enemies.
+`bombs`, `score`, `power`, point-item counters), stage/ECL VM state
+(`stage_vm`, `ecl_timeline`), boss UI and spellcard state (`boss_ui`,
+`spellcard`), plus active items, bullets, lasers, and enemies. Enemy rows also
+expose boss/timer callback fields for semantic drift checks.
 
 The default episode stops on the first physical HIT and emits
 `"terminal_reason":"physical-hit"`. `--continue-after-hit` is an explicit
