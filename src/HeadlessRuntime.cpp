@@ -42,7 +42,7 @@ void PrintUsage(const char *program)
     std::fprintf(stderr,
                  "Usage: %s [--headless] [--max-ticks N] [--seed N] "
                  "[--practice-stage 1..6] [--difficulty 0..3] [--character 0..1] "
-                 "[--shot-type 0..1] [--actions PATH] [--trace PATH] [--step] [--auto-shoot] "
+                 "[--shot-type 0..1] [--actions PATH] [--trace PATH] [--trace-compact-counts] [--step] [--auto-shoot] "
                  "[--continue-after-hit]\n",
                  program);
 }
@@ -175,6 +175,10 @@ bool HeadlessRuntime::ParseArguments(int argc, char *argv[])
         {
             this->autoShoot = true;
         }
+        else if (std::strcmp(argv[i], "--trace-compact-counts") == 0)
+        {
+            this->traceCompactCounts = true;
+        }
         else if (std::strcmp(argv[i], "--step") == 0)
         {
             this->stepMode = true;
@@ -198,7 +202,7 @@ bool HeadlessRuntime::ParseArguments(int argc, char *argv[])
 
     if (!this->enabled &&
         (this->maxTicks != 0 || this->seedProvided || this->practiceStage != 0 || this->actionsPath != NULL ||
-         this->tracePath != NULL || this->autoShoot || this->stepMode || this->continueAfterHit))
+         this->tracePath != NULL || this->autoShoot || this->traceCompactCounts || this->stepMode || this->continueAfterHit))
     {
         std::fprintf(stderr, "headless-only runtime options require --headless\n");
         return false;
@@ -404,7 +408,7 @@ void HeadlessRuntime::WriteState(const char *terminalReason)
                  "\"health1\":%.9g,\"health2\":%.9g,\"opacity\":%u},"
                  "\"spellcard\":{\"active\":%u,\"capturing\":%s,\"used_bomb\":%s,"
                  "\"idx\":%u,\"capture_score\":%d},"
-                 "\"point_items_stage\":%u,\"point_items_total\":%u,\"items\":[",
+                 "\"point_items_stage\":%u,\"point_items_total\":%u,",
                  (unsigned long long)this->ticks, terminalReason == NULL ? "null" : terminalReason,
                  this->difficulty, this->character, this->shotType, this->practiceStage, this->actualSeed,
                  g_Supervisor.curState, g_GameManager.currentStage,
@@ -425,46 +429,79 @@ void HeadlessRuntime::WriteState(const char *terminalReason)
                  g_GameManager.pointItemsCollectedInStage,
                  g_GameManager.pointItemsCollected);
     bool first = true;
-    for (const Item &item : g_ItemManager.items)
+    if (this->traceCompactCounts)
     {
-        if (!item.isInUse)
+        i32 itemCount = 0;
+        for (const Item &item : g_ItemManager.items)
         {
-            continue;
+            if (item.isInUse)
+            {
+                itemCount++;
+            }
         }
-        std::fprintf(this->traceFile, "%s{\"x\":%.9g,\"y\":%.9g,\"type\":%d,\"state\":%d}",
-                     first ? "" : ",", item.currentPosition.x, item.currentPosition.y,
-                     (i32)item.itemType, (i32)item.state);
-        first = false;
+        i32 bulletCount = 0;
+        for (const Bullet &bullet : g_BulletManager.bullets)
+        {
+            if (bullet.state != 0)
+            {
+                bulletCount++;
+            }
+        }
+        i32 laserCount = 0;
+        for (const Laser &laser : g_BulletManager.lasers)
+        {
+            if (laser.inUse)
+            {
+                laserCount++;
+            }
+        }
+        std::fprintf(this->traceFile, "\"items\":%d,\"bullets\":%d,\"lasers\":%d,\"enemies\":[",
+                     itemCount, bulletCount, laserCount);
     }
-    std::fprintf(this->traceFile, "],\"bullets\":[");
-    first = true;
-    for (const Bullet &bullet : g_BulletManager.bullets)
+    else
     {
-        if (bullet.state == 0)
+        std::fprintf(this->traceFile, "\"items\":[");
+        for (const Item &item : g_ItemManager.items)
         {
-            continue;
+            if (!item.isInUse)
+            {
+                continue;
+            }
+            std::fprintf(this->traceFile, "%s{\"x\":%.9g,\"y\":%.9g,\"type\":%d,\"state\":%d}",
+                         first ? "" : ",", item.currentPosition.x, item.currentPosition.y,
+                         (i32)item.itemType, (i32)item.state);
+            first = false;
         }
-        std::fprintf(this->traceFile, "%s{\"x\":%.9g,\"y\":%.9g,\"vx\":%.9g,\"vy\":%.9g,\"state\":%u}",
-                     first ? "" : ",", bullet.pos.x, bullet.pos.y, bullet.velocity.x, bullet.velocity.y,
-                     bullet.state);
-        first = false;
-    }
-    std::fprintf(this->traceFile, "],\"lasers\":[");
-    first = true;
-    for (const Laser &laser : g_BulletManager.lasers)
-    {
-        if (!laser.inUse)
+        std::fprintf(this->traceFile, "],\"bullets\":[");
+        first = true;
+        for (const Bullet &bullet : g_BulletManager.bullets)
         {
-            continue;
+            if (bullet.state == 0)
+            {
+                continue;
+            }
+            std::fprintf(this->traceFile, "%s{\"x\":%.9g,\"y\":%.9g,\"vx\":%.9g,\"vy\":%.9g,\"state\":%u}",
+                         first ? "" : ",", bullet.pos.x, bullet.pos.y, bullet.velocity.x, bullet.velocity.y,
+                         bullet.state);
+            first = false;
         }
-        std::fprintf(this->traceFile,
-                     "%s{\"x\":%.9g,\"y\":%.9g,\"angle\":%.9g,\"start\":%.9g,"
-                     "\"end\":%.9g,\"width\":%.9g,\"state\":%u}",
-                     first ? "" : ",", laser.pos.x, laser.pos.y, laser.angle, laser.startOffset,
-                     laser.endOffset, laser.width, laser.state);
-        first = false;
+        std::fprintf(this->traceFile, "],\"lasers\":[");
+        first = true;
+        for (const Laser &laser : g_BulletManager.lasers)
+        {
+            if (!laser.inUse)
+            {
+                continue;
+            }
+            std::fprintf(this->traceFile,
+                         "%s{\"x\":%.9g,\"y\":%.9g,\"angle\":%.9g,\"start\":%.9g,"
+                         "\"end\":%.9g,\"width\":%.9g,\"state\":%u}",
+                         first ? "" : ",", laser.pos.x, laser.pos.y, laser.angle, laser.startOffset,
+                         laser.endOffset, laser.width, laser.state);
+            first = false;
+        }
+        std::fprintf(this->traceFile, "],\"enemies\":[");
     }
-    std::fprintf(this->traceFile, "],\"enemies\":[");
     first = true;
     for (const Enemy &enemy : g_EnemyManager.enemies)
     {

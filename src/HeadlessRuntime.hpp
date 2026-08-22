@@ -17,6 +17,7 @@ struct HeadlessRuntime
     i32 character = 0;
     i32 shotType = 0;
     bool autoShoot = false;
+    bool traceCompactCounts = false;
     bool stepMode = false;
     bool continueAfterHit = false;
     const char *actionsPath = NULL;
