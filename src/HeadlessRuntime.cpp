@@ -14,6 +14,7 @@
 #include <SDL2/SDL.h>
 #include <cctype>
 #include <cerrno>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -81,6 +82,11 @@ bool ParseAction(const char *name, u16 *mask)
         }
     }
     return false;
+}
+
+bool IsFiniteF32(f32 value)
+{
+    return std::isfinite(value);
 }
 } // namespace
 
@@ -432,30 +438,50 @@ void HeadlessRuntime::WriteState(const char *terminalReason)
     if (this->traceCompactCounts)
     {
         i32 itemCount = 0;
+        i32 itemNonFiniteCount = 0;
         for (const Item &item : g_ItemManager.items)
         {
             if (item.isInUse)
             {
                 itemCount++;
+                if (!IsFiniteF32(item.currentPosition.x) || !IsFiniteF32(item.currentPosition.y))
+                {
+                    itemNonFiniteCount++;
+                }
             }
         }
         i32 bulletCount = 0;
+        i32 bulletNonFiniteCount = 0;
         for (const Bullet &bullet : g_BulletManager.bullets)
         {
             if (bullet.state != 0)
             {
                 bulletCount++;
+                if (!IsFiniteF32(bullet.pos.x) || !IsFiniteF32(bullet.pos.y) ||
+                    !IsFiniteF32(bullet.velocity.x) || !IsFiniteF32(bullet.velocity.y))
+                {
+                    bulletNonFiniteCount++;
+                }
             }
         }
         i32 laserCount = 0;
+        i32 laserNonFiniteCount = 0;
         for (const Laser &laser : g_BulletManager.lasers)
         {
             if (laser.inUse)
             {
                 laserCount++;
+                if (!IsFiniteF32(laser.pos.x) || !IsFiniteF32(laser.pos.y) || !IsFiniteF32(laser.angle) ||
+                    !IsFiniteF32(laser.startOffset) || !IsFiniteF32(laser.endOffset) || !IsFiniteF32(laser.width))
+                {
+                    laserNonFiniteCount++;
+                }
             }
         }
-        std::fprintf(this->traceFile, "\"items\":%d,\"bullets\":%d,\"lasers\":%d,\"enemies\":[",
+        std::fprintf(this->traceFile,
+                     "\"entity_metrics\":{\"items_non_finite\":%d,\"bullets_non_finite\":%d,"
+                     "\"lasers_non_finite\":%d},\"items\":%d,\"bullets\":%d,\"lasers\":%d,\"enemies\":[",
+                     itemNonFiniteCount, bulletNonFiniteCount, laserNonFiniteCount,
                      itemCount, bulletCount, laserCount);
     }
     else
